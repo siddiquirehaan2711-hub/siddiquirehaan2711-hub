@@ -1,0 +1,3177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cellwright — AI Spreadsheet Agent</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..800&family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --bg:#f3eee3; --panel:#fbf8f1; --p2:#ece5d4; --grid:#d8cdb6;
+  --red:#a23b2e; --red-dim:#d9b9a8; --ink:#2f5d4f;
+  --text:#2b2622; --muted:#8a7f6d; --r:4px;
+}
+[data-theme=dark]{
+  --bg:#13110e; --panel:#1c1915; --p2:#242118; --grid:#332e27;
+  --red:#d4584a; --red-dim:#6b2e25; --ink:#4a9e86;
+  --text:#e8e0d3; --muted:#7a6e5e;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Source Serif 4',serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background .25s,color .25s}
+::selection{background:var(--red-dim);color:var(--text)}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(0deg,rgba(162,59,46,.04) 0 1px,transparent 1px 32px)}
+
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--text);color:var(--bg);padding:10px 20px;border-radius:8px;font-size:13px;font-family:'JetBrains Mono',monospace;opacity:0;transition:all .3s;z-index:9999;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid var(--grid);background:rgba(19,17,14,.92);backdrop-filter:blur(8px);position:sticky;top:0;z-index:50}
+.logo{display:flex;align-items:center;gap:9px;font-family:'Fraunces',serif;font-size:19px;font-weight:700;color:#e8e0d3;text-decoration:none;letter-spacing:-.3px}
+.logo-mark{width:28px;height:28px;border-radius:5px;background:linear-gradient(135deg,var(--red),#7a2c22);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;padding:4px}
+.logo-mark span{background:rgba(19,17,14,.7);border-radius:1px}
+.header-right{display:flex;align-items:center;gap:11px}
+.key-status{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+.key-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:background .3s}
+.key-dot.ok{background:#4caf50;box-shadow:0 0 8px #4caf5077}
+.key-dot.bad{background:var(--red);box-shadow:0 0 8px rgba(162,59,46,.5)}
+.theme-btn{background:none;border:1px solid var(--grid);border-radius:6px;padding:6px 10px;color:rgba(232,224,211,.6);cursor:pointer;font-size:14px;transition:all .15s}
+.theme-btn:hover{border-color:var(--red-dim);color:#e8e0d3}
+.pro-link{background:var(--red);color:#fbf8f1;border:none;border-radius:6px;padding:7px 14px;font-size:12px;font-weight:700;text-decoration:none;font-family:'Source Serif 4',serif;transition:all .15s}
+.pro-link:hover{background:#8a2e22}
+
+.workspace{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 58px);position:relative;z-index:1}
+
+.sidebar{border-right:1px solid var(--grid);background:var(--p2);display:flex;flex-direction:column;overflow-y:auto}
+.sb-sec{padding:14px;border-bottom:1px solid var(--grid)}
+.sb-lbl{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:9px;display:block}
+
+.mode-toggle{display:flex;gap:3px;background:var(--bg);border-radius:6px;padding:3px;border:1px solid var(--grid)}
+.mode-toggle button{flex:1;padding:7px 0;border:none;background:transparent;color:var(--muted);font-size:11px;font-weight:600;border-radius:5px;cursor:pointer;transition:all .15s;font-family:'JetBrains Mono',monospace}
+.mode-toggle button.active{background:var(--red);color:#fbf8f1}
+
+.file-drop{border:1.5px dashed var(--grid);border-radius:6px;padding:13px 10px;text-align:center;font-size:12px;color:var(--muted);cursor:pointer;transition:all .15s;display:block}
+.file-drop:hover,.file-drop.drag{border-color:var(--red);color:var(--red)}
+.file-drop.has-file{border-color:var(--ink);color:var(--ink);border-style:solid;background:rgba(47,93,79,.06)}
+input[type=file]{display:none}
+
+.preview-mini{margin-top:9px;display:none;border:1px solid var(--grid);border-radius:4px;overflow:hidden}
+.preview-bar{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:var(--panel);border-bottom:1px solid var(--grid);font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+.preview-bar button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px}
+.preview-bar button:hover{color:var(--red)}
+#previewScroll{overflow:auto;max-height:120px}
+#previewScroll table{border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:10.5px;width:100%}
+#previewScroll th,#previewScroll td{border:1px solid var(--grid);padding:3px 7px;white-space:nowrap;color:var(--text)}
+#previewScroll th{background:var(--panel);color:var(--muted)}
+
+.quick-actions{display:flex;flex-direction:column;gap:3px}
+.quick-actions button{text-align:left;background:transparent;border:1px solid transparent;border-radius:5px;padding:7px 8px;color:var(--text);font-size:12px;cursor:pointer;transition:all .12s;display:flex;align-items:center;gap:7px;font-family:'Source Serif 4',serif;width:100%}
+.quick-actions button:hover{background:rgba(162,59,46,.07);border-color:var(--red-dim)}
+.qa-icon{font-family:'JetBrains Mono',monospace;color:var(--red);width:16px;text-align:center;flex-shrink:0}
+
+.api-box{display:flex;flex-direction:column;gap:7px}
+.api-row{display:flex;gap:5px}
+.api-row input{flex:1;background:var(--bg);border:1px solid var(--grid);border-radius:5px;padding:7px 8px;color:var(--text);font-size:11px;font-family:'JetBrains Mono',monospace;min-width:0}
+.api-row input:focus{outline:none;border-color:var(--red-dim)}
+.api-row button{background:var(--red);color:#fbf8f1;border:none;border-radius:5px;padding:0 10px;font-size:12px;cursor:pointer;font-weight:600;flex-shrink:0;font-family:'JetBrains Mono',monospace}
+.api-hint{font-size:11px;color:var(--muted);line-height:1.5}
+.api-hint a{color:var(--red);font-size:11px}
+
+.formula-box{display:flex;flex-direction:column;gap:6px}
+.formula-box textarea{background:var(--bg);border:1px solid var(--grid);border-radius:5px;padding:7px 9px;color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;resize:none;min-height:46px;width:100%}
+.formula-box textarea:focus{outline:none;border-color:var(--ink)}
+.formula-box button{background:var(--ink);color:#fbf8f1;border:none;border-radius:5px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace}
+
+.ws-main{display:flex;flex-direction:column;min-height:calc(100vh - 58px)}
+.ws-tabs{display:flex;border-bottom:1px solid var(--grid);background:var(--p2);flex-shrink:0;overflow-x:auto}
+.ws-tab{padding:11px 18px;font-size:13px;font-weight:600;color:var(--muted);border:none;background:transparent;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-family:'Source Serif 4',serif;white-space:nowrap;flex-shrink:0}
+.ws-tab.active{color:var(--red);border-bottom-color:var(--red);background:var(--panel)}
+.ws-tab:hover:not(.active){color:var(--text)}
+.ws-panel{display:none;flex:1;flex-direction:column;overflow:hidden;min-height:0}
+.ws-panel.active{display:flex}
+
+.chat-toolbar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--grid);background:var(--p2);flex-shrink:0}
+.chat-meta{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+.chat-actions{display:flex;gap:5px}
+.chat-actions button{background:none;border:1px solid var(--grid);border-radius:5px;padding:4px 9px;color:var(--muted);font-size:11px;cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all .12s}
+.chat-actions button:hover{border-color:var(--red-dim);color:var(--text)}
+.chat-log{flex:1;padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:9px;max-width:92%;animation:msgIn .2s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{align-self:flex-end;flex-direction:row-reverse}
+.avatar{width:27px;height:27px;border-radius:5px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700}
+.msg.bot .avatar{background:linear-gradient(135deg,var(--red),#7a2c22);color:#fbf8f1}
+.msg.user .avatar{background:var(--p2);border:1px solid var(--grid);color:var(--text)}
+.bubble{background:var(--p2);border:1px solid var(--grid);border-radius:10px;padding:11px 13px;font-size:14px;line-height:1.7;color:var(--text);position:relative}
+.msg.user .bubble{background:rgba(162,59,46,.07);border-color:var(--red-dim)}
+.bubble table{width:100%;border-collapse:collapse;margin-top:9px;font-family:'JetBrains Mono',monospace;font-size:11.5px}
+.bubble th,.bubble td{border:1px solid var(--grid);padding:5px 8px;text-align:left}
+.bubble th{background:var(--panel);color:var(--red)}
+.bubble code{background:var(--bg);padding:2px 5px;border-radius:3px;font-family:'JetBrains Mono',monospace;color:var(--ink);font-size:12px}
+.bubble strong{font-weight:700}
+.copy-btn{position:absolute;top:7px;right:7px;background:var(--p2);border:1px solid var(--grid);border-radius:4px;padding:2px 7px;font-size:10px;color:var(--muted);cursor:pointer;font-family:'JetBrains Mono',monospace;opacity:0;transition:opacity .15s}
+.bubble:hover .copy-btn{opacity:1}
+.copy-btn:hover{color:var(--red);border-color:var(--red-dim)}
+.download-link{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:9px 14px;background:var(--red);color:#fbf8f1;border-radius:5px;font-weight:600;font-size:13px;text-decoration:none;transition:all .15s}
+.download-link:hover{background:#8a2e22;transform:translateY(-1px)}
+.typing-dots{display:flex;gap:4px;padding:4px 0}
+.typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--red);animation:tdB 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:.15s}.typing-dots span:nth-child(3){animation-delay:.3s}
+@keyframes tdB{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-5px);opacity:1}}
+.follow-ups{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.chip{background:var(--bg);border:1px solid var(--grid);border-radius:20px;padding:4px 12px;font-size:12px;color:var(--muted);cursor:pointer;transition:all .15s;font-family:'Source Serif 4',serif}
+.chip:hover{border-color:var(--red-dim);color:var(--red);background:rgba(162,59,46,.05)}
+.chat-input-area{border-top:1px solid var(--grid);padding:12px 14px;background:var(--p2);display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.chat-input-row{display:flex;gap:8px;align-items:flex-end}
+.chat-input-row textarea{flex:1;background:var(--bg);border:1px solid var(--grid);border-radius:7px;padding:10px 12px;color:var(--text);font-family:'Source Serif 4',serif;font-size:14px;resize:none;min-height:44px;max-height:120px;transition:border-color .15s}
+.chat-input-row textarea:focus{outline:none;border-color:var(--red-dim)}
+.send-btn{background:var(--red);color:#fbf8f1;border:none;border-radius:7px;padding:0 16px;height:44px;font-weight:700;cursor:pointer;font-size:16px;transition:all .15s;flex-shrink:0}
+.send-btn:hover{background:#8a2e22}
+.send-btn:disabled{opacity:.4;cursor:not-allowed}
+.input-hint{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+
+/* STUDIO */
+.studio-toolbar{display:flex;align-items:center;gap:7px;padding:9px 14px;border-bottom:1px solid var(--grid);background:var(--p2);flex-wrap:wrap;flex-shrink:0}
+.tb-group{display:flex;align-items:center;gap:5px;padding-right:10px;border-right:1px solid var(--grid);margin-right:3px}
+.tb-group:last-child{border-right:none;margin-right:0}
+.tb-lbl{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-right:2px}
+.tb-btn{background:var(--bg);border:1px solid var(--grid);border-radius:4px;padding:5px 9px;font-size:12px;color:var(--text);cursor:pointer;transition:all .12s;font-family:'JetBrains Mono',monospace;line-height:1}
+.tb-btn:hover{border-color:var(--red-dim);color:var(--red)}
+.tb-btn.active{background:var(--red);color:#fbf8f1;border-color:var(--red)}
+.tb-select{background:var(--bg);border:1px solid var(--grid);border-radius:4px;padding:5px 8px;font-size:12px;color:var(--text);cursor:pointer;font-family:'JetBrains Mono',monospace}
+.tb-select:focus{outline:none;border-color:var(--red-dim)}
+.tb-color{width:26px;height:26px;border:1.5px solid var(--grid);border-radius:4px;cursor:pointer;padding:0;background:none}
+.tb-color:focus{outline:none;border-color:var(--red)}
+.tb-apply{background:var(--red);color:#fbf8f1;border:none;border-radius:4px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace}
+.tb-apply:hover{background:#8a2e22}
+.tb-export{background:var(--ink);color:#fbf8f1;border:none;border-radius:4px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace}
+.tb-export:hover{background:#1e4035}
+.studio-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.no-file-msg{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:10px;color:var(--muted);text-align:center;padding:40px}
+.no-file-msg .big{font-size:36px}
+.no-file-msg p{font-size:14px;max-width:260px;line-height:1.6}
+#styledTableWrap{overflow:auto;border-radius:6px;border:1px solid var(--grid)}
+#styledTable{border-collapse:collapse;width:100%;font-size:13px}
+#styledTable th,#styledTable td{border:1px solid #ddd;padding:8px 12px;text-align:left;white-space:nowrap;min-width:80px}
+.theme-default th{background:#2b2622;color:#fff;font-family:'Inter',sans-serif}
+.theme-default td{font-family:'Inter',sans-serif}
+.theme-default tr:nth-child(even) td{background:#f7f3ec}
+.theme-ocean th{background:#1a3a5c;color:#e8f4ff}
+.theme-ocean td{background:#f0f7ff}
+.theme-ocean tr:nth-child(even) td{background:#dceeff}
+.theme-forest th{background:#1b4332;color:#d8f3dc}
+.theme-forest td{background:#f0fff4}
+.theme-forest tr:nth-child(even) td{background:#d8f3dc}
+.theme-rose th{background:#831843;color:#fce7f3}
+.theme-rose td{background:#fff0f7}
+.theme-rose tr:nth-child(even) td{background:#fce7f3}
+.theme-midnight th{background:#1e1b4b;color:#e0e7ff}
+.theme-midnight td{background:#f5f3ff}
+.theme-midnight tr:nth-child(even) td{background:#ede9fe}
+.theme-sunrise th{background:#92400e;color:#fef3c7}
+.theme-sunrise td{background:#fffbeb}
+.theme-sunrise tr:nth-child(even) td{background:#fef3c7}
+
+.chart-panel{background:var(--panel);border:1px solid var(--grid);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.chart-controls{display:flex;flex-wrap:wrap;gap:9px;align-items:flex-end}
+.ctrl-group{display:flex;flex-direction:column;gap:3px}
+.ctrl-group label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.ctrl-group select,.ctrl-group input{background:var(--bg);border:1px solid var(--grid);border-radius:4px;padding:6px 9px;font-size:12px;color:var(--text);font-family:'JetBrains Mono',monospace;min-width:110px}
+.ctrl-group select:focus,.ctrl-group input:focus{outline:none;border-color:var(--red-dim)}
+.chart-build-btn{background:var(--red);color:#fbf8f1;border:none;border-radius:5px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace;align-self:flex-end}
+.chart-build-btn:hover{background:#8a2e22}
+.chart-dl-btn{background:var(--ink);color:#fbf8f1;border:none;border-radius:5px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace;align-self:flex-end;display:none}
+#chartCanvas{max-height:300px;display:none}
+
+.cond-panel{background:var(--panel);border:1px solid var(--grid);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.cond-rules{display:flex;flex-direction:column;gap:7px}
+.cond-rule{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cond-rule select,.cond-rule input[type=text]{background:var(--bg);border:1px solid var(--grid);border-radius:4px;padding:5px 8px;font-size:12px;color:var(--text);font-family:'JetBrains Mono',monospace}
+.cond-rule input[type=color]{width:26px;height:26px;border:1.5px solid var(--grid);border-radius:4px;cursor:pointer;padding:0}
+.cond-rule label{font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.cond-apply{background:var(--red);color:#fbf8f1;border:none;border-radius:5px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:'JetBrains Mono',monospace;width:fit-content}
+.add-rule-btn{background:none;border:1.5px dashed var(--grid);border-radius:5px;padding:6px 12px;font-size:12px;color:var(--muted);cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all .15s}
+.add-rule-btn:hover{border-color:var(--red-dim);color:var(--red)}
+
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:none;align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--grid);border-radius:8px;padding:26px;max-width:440px;width:90%;display:flex;flex-direction:column;gap:14px}
+.modal h3{font-family:'Fraunces',serif;font-size:20px;font-weight:700}
+.modal p{font-size:14px;color:var(--muted);line-height:1.6}
+.export-options{display:flex;flex-direction:column;gap:7px}
+.export-opt{display:flex;align-items:center;gap:11px;padding:11px;border:1.5px solid var(--grid);border-radius:6px;cursor:pointer;transition:all .15s}
+.export-opt:hover{border-color:var(--red-dim)}
+.eo-icon{font-size:20px;width:28px;text-align:center}
+.eo-name{font-weight:600;font-size:13px}
+.eo-desc{font-size:12px;color:var(--muted);margin-top:1px}
+.modal-close{background:none;border:1px solid var(--grid);border-radius:5px;padding:7px 14px;color:var(--muted);cursor:pointer;font-family:'Source Serif 4',serif;font-size:13px;align-self:flex-start}
+
+.panel-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.section-card{background:var(--panel);border:1.5px solid var(--grid);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.section-card h4{font-family:'Fraunces',serif;font-size:16px;font-weight:700}
+.section-card p{font-size:13px;color:var(--muted);line-height:1.55}
+.input-field{padding:8px 11px;border:1.5px solid var(--grid);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px;font-family:'Source Serif 4',serif;width:100%}
+.input-field:focus{outline:none;border-color:var(--red-dim)}
+.textarea-field{padding:8px 11px;border:1.5px solid var(--grid);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px;font-family:'Source Serif 4',serif;resize:vertical;width:100%}
+.textarea-field:focus{outline:none;border-color:var(--red-dim)}
+.btn-red{background:var(--red);color:#fbf8f1;border:none;border-radius:6px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Source Serif 4',serif;transition:all .15s}
+.btn-red:hover{background:#8a2e22}
+.btn-red:disabled{opacity:.4;cursor:not-allowed}
+.btn-green{background:var(--ink);color:#fbf8f1;border:none;border-radius:6px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Source Serif 4',serif;transition:all .15s}
+.btn-outline{background:transparent;border:1.5px solid var(--grid);border-radius:6px;padding:8px 14px;font-size:13px;color:var(--text);cursor:pointer;font-family:'Source Serif 4',serif;transition:all .15s}
+.btn-outline:hover{border-color:var(--muted)}
+.status-line{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--ink)}
+.preview-table-wrap{overflow:auto;max-height:220px;border-radius:4px;border:1px solid var(--grid)}
+.preview-table{border-collapse:collapse;width:100%;font-size:12px;font-family:'JetBrains Mono',monospace}
+.preview-table th,.preview-table td{border:1px solid var(--grid);padding:4px 8px;text-align:left;white-space:nowrap}
+.preview-table th{background:var(--panel);color:var(--muted)}
+
+.search-bar-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.search-input{flex:1;min-width:180px;padding:8px 12px;border:1.5px solid var(--grid);border-radius:7px;background:var(--bg);color:var(--text);font-size:13px;font-family:'Source Serif 4',serif}
+.search-input:focus{outline:none;border-color:var(--red-dim)}
+.search-select{padding:8px 9px;border:1.5px solid var(--grid);border-radius:7px;background:var(--bg);color:var(--text);font-size:12px;font-family:'JetBrains Mono',monospace}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.filter-chip{padding:4px 11px;border-radius:14px;border:1px solid var(--grid);background:transparent;color:var(--muted);font-size:12px;cursor:pointer;transition:all .15s;font-family:'Source Serif 4',serif}
+.filter-chip.active{background:rgba(162,59,46,.12);border-color:var(--red);color:var(--red)}
+.result-info{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+.result-table-wrap{overflow:auto;flex:1;border-radius:6px;border:1px solid var(--grid)}
+.result-table{border-collapse:collapse;width:100%;font-size:13px}
+
+#colStatsPanel{background:var(--panel);border:1.5px solid var(--grid);border-radius:8px;padding:13px;display:none;flex-direction:column;gap:8px}
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.stat-cell{background:var(--bg);border:1px solid var(--grid);border-radius:6px;padding:8px;text-align:center}
+.stat-val{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--red)}
+.stat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
+
+.cmg-row{display:flex;align-items:center;gap:9px;padding:9px 11px;background:var(--panel);border:1.5px solid var(--grid);border-radius:7px;cursor:grab;transition:border-color .15s;user-select:none}
+.cmg-row:hover{border-color:var(--muted)}
+.undo-history-item{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:5px;background:var(--bg);border:1px solid var(--grid);font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text)}
+#printPreviewArea{overflow:auto;flex:1;border:1px solid var(--grid);border-radius:6px;background:#fff;padding:28px;display:none}
+
+footer{border-top:1px solid var(--grid);padding:28px;text-align:center;color:var(--muted);font-size:12px;font-family:'JetBrains Mono',monospace;position:relative;z-index:1}
+
+@media(max-width:800px){
+  .workspace{grid-template-columns:1fr}
+  .sidebar{border-right:none;border-bottom:1px solid var(--grid);max-height:260px}
+  .studio-toolbar{gap:4px}
+}
+
+/* ══ APP HERO ══ */
+.app-hero{
+  background:var(--panel);
+  border-bottom:1px solid var(--grid);
+  position:relative;z-index:1;
+  overflow:hidden;
+}
+.app-hero::before{
+  content:'';position:absolute;
+  top:-60px;right:-80px;
+  width:480px;height:480px;
+  background:radial-gradient(circle,rgba(162,59,46,.06) 0%,transparent 65%);
+  pointer-events:none;
+}
+.app-hero::after{
+  content:'';position:absolute;
+  bottom:-40px;left:-60px;
+  width:320px;height:320px;
+  background:radial-gradient(circle,rgba(47,93,79,.05) 0%,transparent 65%);
+  pointer-events:none;
+}
+.app-hero-inner{
+  max-width:1180px;margin:0 auto;
+  padding:64px 32px 56px;
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:64px;align-items:center;
+  position:relative;z-index:1;
+}
+.eyebrow{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  letter-spacing:3px;color:var(--ink);text-transform:uppercase;
+  margin-bottom:20px;display:flex;align-items:center;gap:9px;
+}
+.eyebrow-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--ink);
+  box-shadow:0 0 10px rgba(47,93,79,.5);
+  animation:inkPulse 2s ease-in-out infinite;
+}
+@keyframes inkPulse{0%,100%{opacity:1}50%{opacity:.4}}
+.app-h1{
+  font-family:'Fraunces',serif;
+  font-size:clamp(36px,4.5vw,58px);
+  line-height:1.05;font-weight:700;
+  letter-spacing:-1.5px;margin-bottom:22px;
+  color:var(--text);
+}
+.app-h1-accent{color:var(--red);font-style:italic}
+.app-hero-sub{
+  color:var(--muted);font-size:16px;
+  line-height:1.75;max-width:440px;margin-bottom:32px;
+}
+.app-hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.btn-hero-primary{
+  background:var(--red);color:#fbf8f1;border:none;
+  border-radius:8px;padding:14px 28px;font-size:15px;
+  font-weight:700;cursor:pointer;
+  font-family:'Source Serif 4',serif;
+  transition:all .18s;
+  box-shadow:0 4px 20px rgba(162,59,46,.25);
+}
+.btn-hero-primary:hover{
+  background:#8a2e22;transform:translateY(-2px);
+  box-shadow:0 8px 28px rgba(162,59,46,.35);
+}
+.btn-hero-ghost{
+  background:transparent;border:1.5px solid var(--grid);
+  color:var(--text);border-radius:8px;
+  padding:13px 22px;font-size:14px;font-weight:600;
+  cursor:pointer;font-family:'Source Serif 4',serif;
+  transition:all .15s;
+}
+.btn-hero-ghost:hover{border-color:var(--muted);color:var(--text)}
+.app-trust-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.app-trust-item{font-size:12px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:5px}
+.app-trust-div{width:1px;height:12px;background:var(--grid)}
+
+/* SHEET MOCK */
+.sheet-mock{
+  background:var(--panel);border:1px solid var(--grid);
+  border-radius:8px;overflow:hidden;
+  box-shadow:0 24px 60px -16px rgba(43,38,34,.25),0 0 0 1px rgba(43,38,34,.06);
+  font-family:'JetBrains Mono',monospace;font-size:12px;
+  position:relative;
+}
+.sheet-bar{
+  display:flex;align-items:center;gap:7px;
+  padding:10px 14px;border-bottom:1px solid var(--grid);
+  background:var(--p2);
+}
+.dot{width:9px;height:9px;border-radius:50%}
+.dot:nth-child(1){background:#ff6b6b}
+.dot:nth-child(2){background:#f2c94c}
+.dot:nth-child(3){background:#4caf50}
+.bar-name{margin-left:8px;color:var(--muted);font-size:11px;flex:1}
+.sheet-live{font-size:10px;color:var(--ink);font-weight:600}
+.grid-table{width:100%;border-collapse:collapse}
+.grid-table th,.grid-table td{border:1px solid var(--grid);padding:8px 11px;text-align:left;white-space:nowrap}
+.grid-table th{background:var(--p2);color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.3px}
+.grid-table td.num{text-align:right;color:var(--red);font-weight:600}
+.grid-table tr.hl td{animation:rowPulse 2.8s ease-in-out infinite}
+@keyframes rowPulse{0%,100%{background:rgba(162,59,46,.03)}50%{background:rgba(162,59,46,.11)}}
+.status-ok{color:var(--ink);font-size:11px}
+.status-warn{color:var(--red);font-size:11px}
+.sheet-footer{
+  padding:8px 14px;color:var(--muted);
+  border-top:1px solid var(--grid);
+  display:flex;justify-content:space-between;font-size:11px;
+  background:var(--p2);
+}
+.sheet-footer .live{color:var(--ink);font-weight:600}
+
+/* AI BUBBLE */
+.ai-bubble-wrap{
+  position:absolute;bottom:-16px;left:-20px;
+  animation:bubbleFloat 3s ease-in-out infinite;
+  z-index:10;
+}
+@keyframes bubbleFloat{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-6px)}
+}
+.app-hero-right{position:relative;padding-bottom:24px}
+.ai-bubble{
+  display:flex;gap:9px;align-items:flex-start;
+  background:var(--panel);border:1px solid var(--grid);
+  border-radius:10px;padding:11px 14px;
+  box-shadow:0 8px 28px rgba(43,38,34,.12);
+  max-width:300px;font-size:12.5px;line-height:1.55;
+  color:var(--text);
+}
+.ai-bubble-av{
+  width:26px;height:26px;border-radius:5px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--red),#7a2c22);
+  color:#fbf8f1;font-family:'JetBrains Mono',monospace;
+  font-size:9px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+}
+.ai-bubble-body{color:var(--text);line-height:1.6}
+.ai-tag{
+  background:rgba(47,93,79,.1);border:1px solid rgba(47,93,79,.2);
+  color:var(--ink);font-family:'JetBrains Mono',monospace;
+  font-size:10px;padding:1px 6px;border-radius:3px;margin:0 1px;
+}
+
+/* HOW STRIP */
+.how-strip{
+  background:var(--p2);border-bottom:1px solid var(--grid);
+  position:relative;z-index:1;
+}
+.how-strip-inner{
+  max-width:1180px;margin:0 auto;
+  padding:36px 32px;
+}
+.how-eyebrow{
+  font-family:'JetBrains Mono',monospace;font-size:10px;
+  letter-spacing:3px;color:var(--muted);text-transform:uppercase;
+  margin-bottom:24px;
+}
+.how-steps{
+  display:flex;align-items:flex-start;gap:0;
+}
+.how-step{flex:1}
+.how-step-arrow{
+  font-size:22px;color:var(--grid);
+  padding:0 20px;margin-top:12px;flex-shrink:0;
+  font-family:'JetBrains Mono',monospace;
+}
+.how-step-num{
+  font-family:'Fraunces',serif;font-size:32px;
+  color:var(--grid);line-height:1;margin-bottom:10px;
+  font-weight:700;letter-spacing:-1px;
+}
+.how-step-title{
+  font-size:15px;font-weight:700;color:var(--text);
+  margin-bottom:7px;font-family:'Fraunces',serif;
+}
+.how-step-desc{
+  font-size:12.5px;color:var(--muted);line-height:1.65;
+  font-family:'Source Serif 4',serif;
+}
+.how-step-desc code{
+  background:var(--bg);padding:1px 5px;border-radius:3px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink);
+}
+
+#workspace{scroll-margin-top:58px}
+
+@media(max-width:860px){
+  .app-hero-inner{grid-template-columns:1fr;gap:40px;padding:44px 20px 40px}
+  .app-h1{font-size:38px}
+  .ai-bubble-wrap{position:relative;bottom:auto;left:auto;margin-top:16px}
+  .how-steps{flex-direction:column;gap:20px}
+  .how-step-arrow{display:none}
+}
+
+
+/* ── FINANCIAL MODEL BUTTONS ── */
+.fin-model-btn {
+  display:flex;align-items:center;gap:10px;
+  padding:12px;background:var(--panel);
+  border:1.5px solid var(--grid);border-radius:8px;
+  cursor:pointer;transition:all .18s;text-align:left;
+  font-family:'Inter',sans-serif;
+}
+.fin-model-btn:hover {
+  border-color:var(--red);background:rgba(158,53,40,.04);
+  transform:translateY(-2px);box-shadow:0 4px 16px rgba(158,53,40,.1);
+}
+.fin-icon { font-size:24px;flex-shrink:0 }
+.fin-name { font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px }
+.fin-desc { font-size:11px;color:var(--muted);line-height:1.4 }
+
+/* ── AUDIT CARDS ── */
+.audit-card {
+  background:var(--panel);border:1px solid var(--grid);
+  border-radius:7px;padding:10px;text-align:center;
+}
+.audit-card-val {
+  font-family:'Fraunces',serif;font-size:28px;font-weight:700;
+  line-height:1;margin-bottom:4px;
+}
+.audit-card-lbl { font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px }
+.audit-card.warn .audit-card-val { color:var(--red) }
+.audit-card.ok .audit-card-val { color:var(--ink) }
+.audit-card.info .audit-card-val { color:var(--gold) }
+
+/* ── AUDIT ISSUE ITEMS ── */
+.audit-issue {
+  display:flex;align-items:flex-start;gap:9px;
+  padding:9px 11px;border-radius:7px;border:1px solid var(--grid);
+  background:var(--panel);font-size:12.5px;
+}
+.audit-sev {
+  font-family:'JetBrains Mono',monospace;font-size:10px;
+  padding:2px 7px;border-radius:3px;font-weight:700;flex-shrink:0;margin-top:1px;
+}
+.audit-sev.err { background:rgba(158,53,40,.12);color:var(--red) }
+.audit-sev.warn { background:rgba(184,130,10,.12);color:var(--gold) }
+.audit-sev.info { background:rgba(42,84,69,.1);color:var(--ink) }
+.audit-msg { color:var(--text);flex:1;line-height:1.55 }
+.audit-loc { font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:2px }
+
+/* ── SENSITIVITY TABLE ── */
+.sens-table { border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:12px;width:100% }
+.sens-table th { background:var(--p2);color:var(--muted);padding:7px 10px;border:1px solid var(--grid);font-weight:600;text-align:center }
+.sens-table td { padding:7px 10px;border:1px solid var(--grid);text-align:center;transition:background .15s }
+.sens-table td.row-hdr { background:var(--p2);color:var(--muted);font-weight:600 }
+.sens-heat-0 { background:rgba(42,84,69,.06) }
+.sens-heat-1 { background:rgba(42,84,69,.12) }
+.sens-heat-2 { background:rgba(42,84,69,.2) }
+.sens-heat-3 { background:rgba(42,84,69,.3);color:#fff }
+.sens-heat-4 { background:rgba(42,84,69,.45);color:#fff }
+
+/* ── CLAUDE LOG ── */
+.log-item {
+  display:flex;gap:9px;align-items:flex-start;
+  padding:8px 10px;border-radius:6px;
+  background:var(--panel);border:1px solid var(--grid);
+  font-size:12px;
+}
+.log-time { font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted2);flex-shrink:0;margin-top:1px;min-width:52px }
+.log-action { color:var(--text);flex:1;line-height:1.5 }
+.log-tag { font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:3px;flex-shrink:0 }
+.log-tag.ai { background:rgba(158,53,40,.1);color:var(--red) }
+.log-tag.edit { background:rgba(42,84,69,.1);color:var(--ink) }
+.log-tag.import { background:rgba(184,130,10,.1);color:var(--gold) }
+.log-tag.export { background:rgba(100,100,200,.1);color:#6666cc }
+
+
+/* ── FINANCIAL MODEL BUTTONS ── */
+.fin-model-btn {
+  display:flex;align-items:center;gap:10px;
+  padding:12px;background:var(--panel);
+  border:1.5px solid var(--grid);border-radius:8px;
+  cursor:pointer;transition:all .18s;text-align:left;
+  font-family:'Inter',sans-serif;
+}
+.fin-model-btn:hover {
+  border-color:var(--red);background:rgba(158,53,40,.04);
+  transform:translateY(-2px);box-shadow:0 4px 16px rgba(158,53,40,.1);
+}
+.fin-icon { font-size:22px;flex-shrink:0 }
+.fin-name { font-size:13px;font-weight:700;color:var(--text);margin-bottom:2px }
+.fin-desc { font-size:11px;color:var(--muted);line-height:1.4 }
+
+/* AUDIT */
+.audit-card { background:var(--panel);border:1px solid var(--grid);border-radius:7px;padding:10px;text-align:center }
+.audit-card-val { font-family:'Fraunces',serif;font-size:28px;font-weight:700;line-height:1;margin-bottom:4px }
+.audit-card-lbl { font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px }
+.audit-card.warn .audit-card-val { color:var(--red) }
+.audit-card.ok .audit-card-val { color:var(--ink) }
+.audit-card.info .audit-card-val { color:var(--gold) }
+.audit-issue { display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:7px;border:1px solid var(--grid);background:var(--panel);font-size:12.5px }
+.audit-sev { font-family:'JetBrains Mono',monospace;font-size:10px;padding:2px 7px;border-radius:3px;font-weight:700;flex-shrink:0;margin-top:1px }
+.audit-sev.err { background:rgba(158,53,40,.12);color:var(--red) }
+.audit-sev.warn { background:rgba(184,130,10,.12);color:var(--gold) }
+.audit-sev.info { background:rgba(42,84,69,.1);color:var(--ink) }
+.audit-msg { color:var(--text);flex:1;line-height:1.55 }
+.audit-loc { font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:2px }
+
+/* SENSITIVITY */
+.sens-table { border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:12px;width:100% }
+.sens-table th { background:var(--p2);color:var(--muted);padding:7px 10px;border:1px solid var(--grid);font-weight:600;text-align:center }
+.sens-table td { padding:7px 10px;border:1px solid var(--grid);text-align:center }
+.sens-table td.row-hdr { background:var(--p2);color:var(--muted);font-weight:600 }
+.sens-heat-0 { background:rgba(42,84,69,.06) }
+.sens-heat-1 { background:rgba(42,84,69,.14) }
+.sens-heat-2 { background:rgba(42,84,69,.26);color:var(--ink2) }
+.sens-heat-3 { background:rgba(42,84,69,.42);color:#fff }
+.sens-heat-4 { background:rgba(42,84,69,.62);color:#fff }
+
+/* LOG */
+.log-item { display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--grid);font-size:12px }
+.log-time { font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted2);flex-shrink:0;margin-top:1px;min-width:60px }
+.log-action { color:var(--text);flex:1;line-height:1.5 }
+.log-tag { font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:3px;flex-shrink:0 }
+.log-tag.ai { background:rgba(158,53,40,.1);color:var(--red) }
+.log-tag.edit { background:rgba(42,84,69,.1);color:var(--ink) }
+.log-tag.import { background:rgba(184,130,10,.1);color:var(--gold) }
+.log-tag.export { background:rgba(60,60,200,.08);color:#6666bb }
+
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<!-- EXPORT MODAL -->
+<div class="modal-bg" id="exportModal">
+  <div class="modal">
+    <h3>Export your data</h3>
+    <p>Choose a format to download:</p>
+    <div class="export-options">
+      <div class="export-opt" onclick="doExport('xlsx')">
+        <div class="eo-icon">📊</div>
+        <div><div class="eo-name">Styled Excel (.xlsx)</div><div class="eo-desc">Colors, fonts, borders all baked in. Opens perfectly in Excel & Google Sheets.</div></div>
+      </div>
+      <div class="export-opt" onclick="doExport('html')">
+        <div class="eo-icon">🌐</div>
+        <div><div class="eo-name">Styled HTML Page</div><div class="eo-desc">Beautiful webpage you can share or open in any browser.</div></div>
+      </div>
+      <div class="export-opt" onclick="doExport('csv')">
+        <div class="eo-icon">📄</div>
+        <div><div class="eo-name">CSV</div><div class="eo-desc">Plain comma-separated values, compatible with everything.</div></div>
+      </div>
+      <div class="export-opt" onclick="doExport('chart')">
+        <div class="eo-icon">🖼️</div>
+        <div><div class="eo-name">Chart as PNG</div><div class="eo-desc">Download your chart as a high-quality image (build a chart first).</div></div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="closeExportModal()">Close</button>
+  </div>
+</div>
+
+<header>
+  <a href="cellwright_landing.html" class="logo">
+    <div class="logo-mark"><span></span><span></span><span></span><span></span></div>
+    Cellwright
+  </a>
+  <div class="header-right">
+    <div class="key-status">
+      <div class="key-dot" id="keyDot"></div>
+      <span id="keyLabel">no key</span>
+    </div>
+    <a href="cellwright_landing.html#pricing" class="pro-link">Get Pro · ₹49/mo</a>
+    <button class="theme-btn" id="themeBtn">☾</button>
+  </div>
+</header>
+
+<div class="workspace" id="workspace">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="sb-sec">
+      <span class="sb-lbl">Mode</span>
+      <div class="mode-toggle">
+        <button class="active" data-mode="build">Build</button>
+        <button data-mode="edit">Edit</button>
+        <button data-mode="analyze">Analyze</button>
+      </div>
+    </div>
+
+    <div class="sb-sec">
+      <span class="sb-lbl">Your file</span>
+      <label class="file-drop" id="fileDrop">
+        <span id="fileLabel">Click or drag .xlsx / .csv</span>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+      </label>
+      <div class="preview-mini" id="previewMini">
+        <div class="preview-bar">
+          <span id="previewMeta">—</span>
+          <button onclick="clearFile()">✕ clear</button>
+        </div>
+        <div id="previewScroll"></div>
+      </div>
+    </div>
+
+    <div class="sb-sec">
+      <span class="sb-lbl">Formula explainer</span>
+      <div class="formula-box">
+        <textarea id="formulaInput" placeholder="Paste any formula e.g. =VLOOKUP(A2,B:D,3,0)" rows="3"></textarea>
+        <button onclick="explainFormula()">Explain this formula</button>
+      </div>
+    </div>
+
+    <div class="sb-sec">
+      <span class="sb-lbl">Quick actions</span>
+      <div class="quick-actions">
+        <button data-prompt="Create a monthly budget tracker with income, expense categories, totals, and a running balance."><span class="qa-icon">▦</span>Budget tracker</button>
+        <button data-prompt="Clean this dataset: trim whitespace, remove duplicate rows, standardize date formats to DD/MM/YYYY, fix capitalization."><span class="qa-icon">✦</span>Clean & fix data</button>
+        <button data-prompt="Analyze this data: total entries, breakdown by category/location, flag rows with missing data, give a plain-English summary."><span class="qa-icon">∑</span>Analyze & summarize</button>
+        <button data-prompt="Find all duplicate rows in this data and tell me the row numbers."><span class="qa-icon">⊗</span>Find duplicates</button>
+        <button data-prompt="Draft a short professional summary email (5-8 lines) for my manager about this data — include totals, breakdown, and any issues."><span class="qa-icon">✉</span>Draft email</button>
+        <button data-prompt="Add a Status column: Complete if all fields are filled, Incomplete if any field is empty."><span class="qa-icon">◉</span>Add status column</button>
+        <button data-prompt="Create an attendance tracker with names in column A and today's date as the header."><span class="qa-icon">✅</span>Attendance sheet</button>
+      </div>
+    </div>
+
+    <div class="sb-sec">
+      <span class="sb-lbl">Gemini API key</span>
+      <div class="api-box">
+        <div class="api-row">
+          <input type="password" id="apiKey" placeholder="AIza..." oninput="updateKeyStatus()">
+          <button onclick="testKey()">Test</button>
+        </div>
+        <div class="api-hint">
+          <a href="https://aistudio.google.com/app/apikey" target="_blank">Get a free key →</a><br>
+          Stays in this tab only. No card needed.
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MAIN -->
+  <div class="ws-main">
+    <div class="ws-tabs">
+      <button class="ws-tab active" onclick="switchTab('chat',this)">💬 AI Chat</button>
+      <button class="ws-tab" onclick="switchTab('studio',this)">🎨 Design Studio</button>
+      <button class="ws-tab" onclick="switchTab('charts',this)">📊 Charts</button>
+      <button class="ws-tab" onclick="switchTab('condformat',this)">🎯 Highlight Rules</button>
+      <button class="ws-tab" onclick="switchTab('search',this)">🔍 Search & Filter</button>
+      <button class="ws-tab" onclick="switchTab('columns',this)">⚙ Columns</button>
+      <button class="ws-tab" onclick="switchTab('formulacol',this)">ƒ Formula Col</button>
+      <button class="ws-tab" onclick="switchTab('merge',this)">🔀 Merge Files</button>
+      <button class="ws-tab" onclick="switchTab('print',this)">🖨 Print View</button>
+      <button class="ws-tab" onclick="switchTab('undo',this)">⟲ History</button>
+      <button class="ws-tab" onclick="switchTab('audit',this)">🔬 Formula Audit</button>
+      <button class="ws-tab" onclick="switchTab('financial',this)">💹 Financial Models</button>
+      <button class="ws-tab" onclick="switchTab('sensitivity',this)">📐 Sensitivity</button>
+      <button class="ws-tab" onclick="switchTab('templates',this)">📋 Templates</button>
+      <button class="ws-tab" onclick="switchTab('claudelog',this)">🪵 Claude Log</button>
+    </div>
+
+    <!-- CHAT TAB -->
+    <div class="ws-panel active" id="tab-chat">
+      <div class="chat-toolbar">
+        <span class="chat-meta" id="chatMeta">0 messages</span>
+        <div class="chat-actions">
+          <button onclick="exportChat()">⬇ Export</button>
+          <button onclick="clearChat()">✕ Clear</button>
+        </div>
+      </div>
+      <div class="chat-log" id="chatLog">
+        <div class="msg bot">
+          <div class="avatar">CW</div>
+          <div class="bubble">
+            Hi — I'm Cellwright.<br><br>
+            <strong>To get started:</strong> add your Gemini API key in the sidebar, then upload a file or ask me to build one from scratch.<br><br>
+            Try the <strong>Design Studio</strong> to style your data, or <strong>Charts</strong> to visualize it. Your conversation is remembered so follow-ups like <code>now add a totals row</code> always work.
+          </div>
+        </div>
+      </div>
+      <div class="chat-input-area">
+        <div class="chat-input-row">
+          <textarea id="chatInput" placeholder="e.g. Find all rows where sales are above ₹50,000..." rows="1"></textarea>
+          <button class="send-btn" id="sendBtn">↑</button>
+        </div>
+        <div class="input-hint">Enter to send · Shift+Enter for new line</div>
+      </div>
+    </div>
+
+    <!-- DESIGN STUDIO TAB -->
+    <div class="ws-panel" id="tab-studio">
+      <div class="studio-toolbar">
+        <div class="tb-group">
+          <span class="tb-lbl">Theme</span>
+          <select class="tb-select" id="themeSelect" onchange="applyTheme()">
+            <option value="default">Classic Dark</option>
+            <option value="ocean">Ocean Blue</option>
+            <option value="forest">Forest Green</option>
+            <option value="rose">Rose Pink</option>
+            <option value="midnight">Midnight Purple</option>
+            <option value="sunrise">Sunrise Amber</option>
+          </select>
+        </div>
+        <div class="tb-group">
+          <span class="tb-lbl">Font</span>
+          <select class="tb-select" id="fontSelect" onchange="applyFont()">
+            <option value="Inter,sans-serif">Inter</option>
+            <option value="'Instrument Serif',serif">Instrument Serif</option>
+            <option value="'JetBrains Mono',monospace">JetBrains Mono</option>
+            <option value="Georgia,serif">Georgia</option>
+            <option value="Arial,sans-serif">Arial</option>
+          </select>
+          <select class="tb-select" id="fontSizeSelect" onchange="applyFont()">
+            <option value="12px">12px</option>
+            <option value="13px" selected>13px</option>
+            <option value="14px">14px</option>
+            <option value="15px">15px</option>
+          </select>
+        </div>
+        <div class="tb-group">
+          <span class="tb-lbl">Style</span>
+          <button class="tb-btn" id="boldBtn" onclick="toggleStyle('bold')" title="Bold"><b>B</b></button>
+          <button class="tb-btn" id="italicBtn" onclick="toggleStyle('italic')" title="Italic" style="font-style:italic">I</button>
+          <button class="tb-btn" id="borderBtn" onclick="toggleBorders()" title="Borders">⊞</button>
+          <button class="tb-btn" id="stripedBtn" onclick="toggleStriped()" title="Striped rows">≡</button>
+        </div>
+        <div class="tb-group">
+          <span class="tb-lbl">Colors</span>
+          <span style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">Hdr</span>
+          <input type="color" class="tb-color" id="headerBgColor" value="#2b2622" onchange="applyCustomColors()">
+          <input type="color" class="tb-color" id="headerTextColor" value="#ffffff" onchange="applyCustomColors()">
+          <span style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">Row</span>
+          <input type="color" class="tb-color" id="rowBgColor" value="#fbf8f1" onchange="applyCustomColors()">
+          <input type="color" class="tb-color" id="rowAltColor" value="#f0ece2" onchange="applyCustomColors()">
+        </div>
+        <div class="tb-group">
+          <select class="tb-select" id="paddingSelect" onchange="applyPadding()">
+            <option value="4px 8px">Compact</option>
+            <option value="8px 12px" selected>Normal</option>
+            <option value="12px 16px">Spacious</option>
+          </select>
+        </div>
+        <div class="tb-group">
+          <button class="tb-export" onclick="openExportModal()">⬇ Export</button>
+        </div>
+      </div>
+      <div class="studio-body" id="studioBody">
+        <div class="no-file-msg" id="studioNoFile">
+          <div class="big">🎨</div>
+          <p>Upload a spreadsheet using the sidebar to start styling it here.</p>
+        </div>
+        <div id="styledTableWrap" style="display:none">
+          <table id="styledTable" class="theme-default"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARTS TAB -->
+    <div class="ws-panel" id="tab-charts">
+      <div class="studio-body">
+        <div class="no-file-msg" id="chartsNoFile">
+          <div class="big">📊</div><p>Upload a spreadsheet to build charts here.</p>
+        </div>
+        <div class="chart-panel" id="chartPanel" style="display:none">
+          <h4 style="font-family:'Instrument Serif',serif;font-size:17px;font-weight:700">Build a chart</h4>
+          <div class="chart-controls">
+            <div class="ctrl-group"><label>Chart type</label>
+              <select id="chartType"><option value="bar">Bar</option><option value="line">Line</option><option value="pie">Pie</option><option value="doughnut">Doughnut</option><option value="polarArea">Polar area</option><option value="radar">Radar</option></select>
+            </div>
+            <div class="ctrl-group"><label>Labels (X / categories)</label><select id="chartLabelCol"></select></div>
+            <div class="ctrl-group"><label>Values (Y / numbers)</label><select id="chartValueCol"></select></div>
+            <div class="ctrl-group"><label>Chart title</label><input type="text" id="chartTitle" placeholder="My Chart"></div>
+            <div class="ctrl-group"><label>Color palette</label>
+              <select id="chartPalette"><option value="warm">Warm (reds)</option><option value="ocean">Ocean (blues)</option><option value="forest">Forest (greens)</option><option value="candy">Candy (mixed)</option><option value="mono">Monochrome</option></select>
+            </div>
+            <button class="chart-build-btn" onclick="buildChart()">Build chart</button>
+            <button class="chart-dl-btn" id="chartDlBtn" onclick="downloadChart()">⬇ Save PNG</button>
+          </div>
+          <canvas id="chartCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- HIGHLIGHT RULES TAB -->
+    <div class="ws-panel" id="tab-condformat">
+      <div class="studio-body">
+        <div class="no-file-msg" id="condNoFile"><div class="big">🎯</div><p>Upload a spreadsheet to set highlight rules.</p></div>
+        <div class="cond-panel" id="condPanel" style="display:none">
+          <h4 style="font-family:'Instrument Serif',serif;font-size:17px;font-weight:700">Highlight rules</h4>
+          <p style="font-size:13px;color:var(--muted)">Set rules to automatically color cells based on their value. Applies to the Design Studio table.</p>
+          <div class="cond-rules" id="condRules"></div>
+          <button class="add-rule-btn" onclick="addCondRule()">+ Add rule</button>
+          <button class="cond-apply" onclick="applyCondFormat()">Apply rules</button>
+          <div id="condStatus" style="font-size:12px;color:var(--ink);font-family:'JetBrains Mono',monospace"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SEARCH TAB -->
+    <div class="ws-panel" id="tab-search">
+      <div class="panel-body">
+        <div class="no-file-msg" id="searchNoFile"><div class="big">🔍</div><p>Upload a spreadsheet to search and filter.</p></div>
+        <div id="searchPanel" style="display:none;flex-direction:column;gap:12px;flex:1">
+          <div class="search-bar-row">
+            <input class="search-input" type="text" id="searchGlobal" placeholder="Search across all columns…" oninput="applySearchFilter()">
+            <select class="search-select" id="searchColFilter" onchange="applySearchFilter()"><option value="all">All columns</option></select>
+            <select class="search-select" id="searchSortCol" onchange="applySearchFilter()"><option value="">Sort by…</option></select>
+            <select class="search-select" id="searchSortDir" onchange="applySearchFilter()"><option value="asc">A→Z</option><option value="desc">Z→A</option></select>
+            <button class="btn-outline" style="padding:8px 12px;font-size:12px" onclick="clearSearchFilter()">✕ Clear</button>
+          </div>
+          <div class="chip-row" id="colValueFilters"></div>
+          <div class="result-info" id="searchResultInfo">— rows</div>
+          <div class="result-table-wrap"><table class="result-table" id="searchResultTable"></table></div>
+          <div id="colStatsPanel">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong id="colStatsName" style="font-size:14px"></strong>
+              <button onclick="document.getElementById('colStatsPanel').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px">✕</button>
+            </div>
+            <div class="stats-grid" id="colStatsBody"></div>
+            <div id="colStatsTop" style="font-size:12px;color:var(--muted)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMN MANAGER TAB -->
+    <div class="ws-panel" id="tab-columns">
+      <div class="panel-body">
+        <div class="no-file-msg" id="colMgrNoFile"><div class="big">⚙</div><p>Upload a spreadsheet to manage columns.</p></div>
+        <div id="colMgrPanel" style="display:none;flex-direction:column;gap:12px;flex:1">
+          <p style="font-size:13px;color:var(--muted)">Drag to reorder · toggle to hide/show · click name to rename · add or delete columns.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-green" onclick="colMgrAddCol()">+ Add column</button>
+            <button class="btn-red" onclick="colMgrApply()">✓ Apply to table</button>
+          </div>
+          <div id="colMgrList" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FORMULA COLUMN TAB -->
+    <div class="ws-panel" id="tab-formulacol">
+      <div class="panel-body">
+        <div class="no-file-msg" id="formulaColNoFile"><div class="big">ƒ</div><p>Upload a spreadsheet to add AI-computed columns.</p></div>
+        <div id="formulaColPanel" style="display:none;flex-direction:column;gap:14px;max-width:580px">
+          <div class="section-card">
+            <h4>Add a computed column</h4>
+            <p>Describe what you want in plain English — "full name from first and last" or "mark Complete if all fields are filled" or "age group: Child/Teen/Adult".</p>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">New column name</label>
+              <input class="input-field" type="text" id="newColName" placeholder="e.g. Status, Full Name, Age Group…">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">What should it contain?</label>
+              <textarea class="textarea-field" id="newColDesc" rows="3" placeholder="e.g. Combine First Name and Last Name with a space between them"></textarea>
+            </div>
+            <button id="formulaColBtn" class="btn-red" onclick="buildFormulaCol()">✦ Generate column with AI</button>
+            <div id="formulaColStatus" class="status-line" style="display:none"></div>
+          </div>
+          <div id="formulaColPreview" style="display:none" class="section-card">
+            <strong id="formulaColPreviewTitle" style="font-size:13px"></strong>
+            <div class="preview-table-wrap"><table class="preview-table" id="formulaColPreviewTable"></table></div>
+            <div style="display:flex;gap:7px">
+              <button class="btn-green" onclick="acceptFormulaCol()">✓ Add this column</button>
+              <button class="btn-outline" onclick="document.getElementById('formulaColPreview').style.display='none'">✕</button>
+            </div>
+          </div>
+          <div id="formulaColHistory" style="display:none;flex-direction:column;gap:5px">
+            <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-family:'JetBrains Mono',monospace">Added this session</div>
+            <div id="formulaColHistoryList" style="display:flex;flex-direction:column;gap:3px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MERGE FILES TAB -->
+    <div class="ws-panel" id="tab-merge">
+      <div class="panel-body">
+        <div class="no-file-msg" id="mergeNoFile"><div class="big">🔀</div><p>Upload a primary spreadsheet first, then merge a second file here.</p></div>
+        <div id="mergePanel" style="display:none;flex-direction:column;gap:14px;max-width:580px">
+          <div class="section-card">
+            <h4>Merge a second file</h4>
+            <p>Upload a second .xlsx or .csv. AI maps columns intelligently even if names differ, then appends the rows.</p>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Primary file (loaded)</label>
+              <div id="mergeFile1Name" style="padding:7px 10px;background:var(--bg);border:1px solid var(--grid);border-radius:5px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--ink)">—</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Second file</label>
+              <label style="padding:12px;border:1.5px dashed var(--grid);border-radius:6px;text-align:center;font-size:13px;color:var(--muted);cursor:pointer;transition:all .15s" id="mergeDropZone" onmouseover="this.style.borderColor='var(--red)'" onmouseout="this.style.borderColor='var(--grid)'">
+                <span id="mergeFile2Label">Click to upload second file (.xlsx / .csv)</span>
+                <input type="file" id="mergeFile2Input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleMergeFile(this)">
+              </label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Merge mode</label>
+              <select class="input-field" id="mergeMode">
+                <option value="append">Append rows (same column order)</option>
+                <option value="smart">Smart merge (AI maps columns)</option>
+                <option value="dedup">Append + remove duplicates</option>
+              </select>
+            </div>
+            <button id="mergeBtn" class="btn-red" onclick="runMerge()" disabled style="opacity:.4;cursor:not-allowed">🔀 Merge files</button>
+            <div id="mergeStatus" class="status-line" style="display:none"></div>
+          </div>
+          <div id="mergePreview" style="display:none" class="section-card">
+            <strong id="mergePreviewTitle" style="font-size:13px"></strong>
+            <div class="preview-table-wrap"><table class="preview-table" id="mergePreviewTable"></table></div>
+            <div style="display:flex;gap:7px">
+              <button class="btn-red" onclick="acceptMerge()">✓ Accept merged data</button>
+              <button class="btn-outline" onclick="document.getElementById('mergePreview').style.display='none'">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRINT VIEW TAB -->
+    <div class="ws-panel" id="tab-print">
+      <div class="panel-body">
+        <div class="no-file-msg" id="printNoFile"><div class="big">🖨</div><p>Upload a spreadsheet to generate a print-ready view.</p></div>
+        <div id="printPanel" style="display:none;flex-direction:column;gap:12px;flex:1">
+          <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:flex-end;padding:11px;background:var(--p2);border-radius:7px;border:1px solid var(--grid)">
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Title</label>
+              <input class="input-field" type="text" id="printTitle" placeholder="Report title…" style="width:180px">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Subtitle</label>
+              <input class="input-field" type="text" id="printSubtitle" placeholder="Date / organisation…" style="width:200px">
+            </div>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;color:var(--text);cursor:pointer">
+              <input type="checkbox" id="printStriped" checked style="accent-color:var(--red)"> Striped
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;color:var(--text);cursor:pointer">
+              <input type="checkbox" id="printBorders" checked style="accent-color:var(--red)"> Borders
+            </label>
+            <button class="btn-red" onclick="renderPrintPreview()">Preview</button>
+            <button class="btn-green" onclick="doPrint()">🖨 Print</button>
+            <button class="btn-outline" onclick="downloadPrintHtml()">⬇ Save HTML</button>
+          </div>
+          <div id="printPreviewArea"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNDO HISTORY TAB -->
+    <div class="ws-panel" id="tab-undo">
+      <div class="panel-body">
+        <div class="no-file-msg" id="undoNoFile"><div class="big">⟲</div><p>Upload a spreadsheet to track your edit history.</p></div>
+        <div id="undoPanel" style="display:none;flex-direction:column;gap:14px;max-width:460px">
+          <div class="section-card">
+            <h4>Edit History</h4>
+            <p>Every change is recorded here. Use Ctrl+Z / Ctrl+Y or the buttons below. Up to 40 steps.</p>
+            <div style="display:flex;gap:7px">
+              <button id="undoBtn" class="btn-outline" onclick="doUndo()" disabled style="flex:1">⟲ Undo</button>
+              <button id="redoBtn" class="btn-outline" onclick="doRedo()" disabled style="flex:1">⟳ Redo</button>
+            </div>
+            <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:4px">History (newest first)</div>
+            <div id="undoHistoryList" style="display:flex;flex-direction:column;gap:3px;max-height:260px;overflow-y:auto">
+              <div style="font-size:12px;color:var(--muted);padding:7px">No history yet.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FORMULA AUDIT TAB ── -->
+      <div class="ws-panel" id="tab-audit">
+        <div class="panel-body">
+          <div class="no-file-msg" id="auditNoFile">
+            <div class="big">🔬</div>
+            <p>Upload a spreadsheet to run a full audit — missing data, duplicates, outliers, format errors.</p>
+          </div>
+          <div id="auditPanel" style="display:none;flex-direction:column;gap:12px;flex:1">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <h4 style="font-family:'Fraunces',serif;font-size:16px;font-weight:700">Data &amp; Formula Audit</h4>
+              <button class="btn-red" onclick="runFormulaAudit()">🔬 Run full audit</button>
+            </div>
+            <p style="font-size:12.5px;color:var(--muted)">Scans for: missing values · duplicates · number-as-text · date issues · outliers (3× std dev) · empty headers</p>
+            <div id="auditStatus" class="status-line" style="display:none"></div>
+            <div id="auditSummaryCards" style="display:none;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+            <div id="auditIssueList" style="display:flex;flex-direction:column;gap:5px;max-height:380px;overflow-y:auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FINANCIAL MODELS TAB ── -->
+      <div class="ws-panel" id="tab-financial">
+        <div class="panel-body">
+          <div class="section-card">
+            <h4 style="font-family:'Fraunces',serif;font-size:16px;font-weight:700">💹 Financial Model Builder</h4>
+            <p style="margin-bottom:12px">Build professional financial models from scratch. Download fully structured Excel workbooks instantly — no AI key needed.</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <button class="fin-model-btn" onclick="buildFinModel('budget')"><span class="fin-icon">📊</span><div><div class="fin-name">Monthly Budget</div><div class="fin-desc">Income, expenses, variance, running balance</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('saas')"><span class="fin-icon">🚀</span><div><div class="fin-name">SaaS Metrics</div><div class="fin-desc">ARR, MRR, churn, LTV, CAC</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('cashflow')"><span class="fin-icon">💰</span><div><div class="fin-name">3-Year Cash Flow</div><div class="fin-desc">Operating, investing, financing</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('pnl')"><span class="fin-icon">📈</span><div><div class="fin-name">P&amp;L Statement</div><div class="fin-desc">Revenue, COGS, gross margin, EBITDA</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('gst_invoice')"><span class="fin-icon">🧾</span><div><div class="fin-name">GST Invoice</div><div class="fin-desc">Indian GST compliant template</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('payroll')"><span class="fin-icon">👥</span><div><div class="fin-name">Payroll Sheet</div><div class="fin-desc">Salary, PF, ESI, TDS, net pay</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('inventory')"><span class="fin-icon">📦</span><div><div class="fin-name">Inventory Tracker</div><div class="fin-desc">Stock in/out, reorder alerts</div></div></button>
+              <button class="fin-model-btn" onclick="buildFinModel('scenario')"><span class="fin-icon">⚡</span><div><div class="fin-name">Scenario Model</div><div class="fin-desc">Base, bull, bear cases</div></div></button>
+            </div>
+            <div id="finModelStatus" class="status-line" style="display:none;margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── SENSITIVITY TAB ── -->
+      <div class="ws-panel" id="tab-sensitivity">
+        <div class="panel-body">
+          <div class="no-file-msg" id="sensitivityNoFile">
+            <div class="big">📐</div>
+            <p>Upload a spreadsheet to build sensitivity tables — cross two variables and see every combination.</p>
+          </div>
+          <div id="sensitivityPanel" style="display:none;flex-direction:column;gap:12px;max-width:580px">
+            <div class="section-card">
+              <h4 style="font-family:'Fraunces',serif;font-size:16px;font-weight:700">Sensitivity Table Builder</h4>
+              <p>Pick two columns as variables and one as output — builds a heat-mapped cross-tab.</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+                <div style="display:flex;flex-direction:column;gap:3px"><label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Row variable</label><select class="input-field" id="sensRowCol"></select></div>
+                <div style="display:flex;flex-direction:column;gap:3px"><label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Column variable</label><select class="input-field" id="sensColCol"></select></div>
+                <div style="display:flex;flex-direction:column;gap:3px"><label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Output</label><select class="input-field" id="sensOutCol"></select></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
+                <div style="display:flex;flex-direction:column;gap:3px"><label style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace">Aggregate</label><select class="input-field" id="sensAgg"><option value="sum">Sum</option><option value="avg">Average</option><option value="count">Count</option><option value="max">Max</option></select></div>
+                <div style="display:flex;align-items:flex-end"><button class="btn-red" style="width:100%" onclick="buildSensitivity()">📐 Build table</button></div>
+              </div>
+              <div id="sensStatus" class="status-line" style="display:none"></div>
+            </div>
+            <div id="sensResult" style="display:none;overflow:auto;border:1px solid var(--grid);border-radius:7px;max-height:340px"></div>
+            <button id="sensDlBtn" style="display:none;width:fit-content" class="btn-green" onclick="exportSensitivity()">⬇ Export as Excel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── TEMPLATES TAB ── -->
+      <div class="ws-panel" id="tab-templates">
+        <div class="panel-body">
+          <div class="section-card">
+            <h4 style="font-family:'Fraunces',serif;font-size:16px;font-weight:700">📋 Template Library</h4>
+            <p style="margin-bottom:12px">Ready-made templates for Indian businesses and students. Download instantly — no API key needed.</p>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">
+              <button class="fin-model-btn" onclick="downloadTemplate('gst_invoice')"><span class="fin-icon">🧾</span><div><div class="fin-name">GST Invoice</div><div class="fin-desc">CGST, SGST, IGST</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('attendance')"><span class="fin-icon">✅</span><div><div class="fin-name">Attendance Register</div><div class="fin-desc">Monthly with totals</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('salary_slip')"><span class="fin-icon">💼</span><div><div class="fin-name">Salary Slip</div><div class="fin-desc">PF, ESI, TDS</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('student_marks')"><span class="fin-icon">📚</span><div><div class="fin-name">Marks Sheet</div><div class="fin-desc">Subjects, grade, rank</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('expense_tracker')"><span class="fin-icon">💸</span><div><div class="fin-name">Expense Tracker</div><div class="fin-desc">Daily by category</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('stock_portfolio')"><span class="fin-icon">📈</span><div><div class="fin-name">Stock Portfolio</div><div class="fin-desc">NSE/BSE, P&amp;L</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('project_tracker')"><span class="fin-icon">🎯</span><div><div class="fin-name">Project Tracker</div><div class="fin-desc">Tasks, deadlines, status</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('vendor_list')"><span class="fin-icon">🏪</span><div><div class="fin-name">Vendor Master</div><div class="fin-desc">GSTIN, contacts</div></div></button>
+              <button class="fin-model-btn" onclick="downloadTemplate('loan_emi')"><span class="fin-icon">🏦</span><div><div class="fin-name">EMI Calculator</div><div class="fin-desc">Amortization table</div></div></button>
+            </div>
+            <div id="templateStatus" class="status-line" style="display:none;margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── CLAUDE LOG TAB ── -->
+      <div class="ws-panel" id="tab-claudelog">
+        <div class="panel-body">
+          <div class="section-card" style="flex:1">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <h4 style="font-family:'Fraunces',serif;font-size:16px;font-weight:700">🪵 Cellwright Log</h4>
+              <div style="display:flex;gap:6px">
+                <button class="btn-outline" style="font-size:11px;padding:5px 10px" onclick="exportClaudeLog()">⬇ Export</button>
+                <button class="btn-outline" style="font-size:11px;padding:5px 10px" onclick="clearClaudeLog()">✕ Clear</button>
+              </div>
+            </div>
+            <p style="font-size:12.5px;color:var(--muted)">Every AI action and manual edit recorded with timestamps — full audit trail. Same as Claude for Excel's "Claude Log" feature.</p>
+            <div id="claudeLogList" style="display:flex;flex-direction:column;gap:4px;max-height:420px;overflow-y:auto">
+              <div style="font-size:12px;color:var(--muted);padding:8px;font-family:'JetBrains Mono',monospace">Log is empty — start working to see actions here.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let currentMode = 'build';
+let uploadedWorkbook = null;
+let uploadedFileName = null;
+let uploadedHeaders = [];
+let uploadedRows = [];
+let uploadedSummary = null;
+let conversationHistory = [];
+let promptHistory = [];
+let promptHistoryIdx = -1;
+let msgCount = 0;
+let isDark = false;
+let currentChart = null;
+let mergeFile2Data = { headers: [], rows: [], name: '' };
+let pendingMergeRows = [];
+let pendingFormulaValues = [];
+let pendingFormulaName = '';
+let colMgrCols = []; // [{origIdx, name, visible}]
+
+const undoStack = [];
+const redoStack = [];
+
+const studioState = {
+  theme: 'default', font: 'Inter,sans-serif', fontSize: '13px',
+  bold: false, italic: false, borders: true, striped: true,
+  padding: '8px 12px', headerBg: '#2b2622', headerText: '#ffffff',
+  rowBg: '#fbf8f1', rowAlt: '#f0ece2', useCustomColors: false
+};
+
+const PALETTES = {
+  warm:   ['#c0392b','#e74c3c','#e67e22','#f39c12','#d35400','#922b21'],
+  ocean:  ['#1a5276','#2e86c1','#5dade2','#85c1e9','#1f618d','#3498db'],
+  forest: ['#1b4332','#2d6a4f','#40916c','#52b788','#74c69d','#95d5b2'],
+  candy:  ['#e74c3c','#9b59b6','#3498db','#1abc9c','#f39c12','#e67e22'],
+  mono:   ['#2b2622','#4a4036','#6e5f50','#8a7f6d','#b0a596','#d8cdb6']
+};
+
+// ═══════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════
+function escHtml(str) { const d = document.createElement('div'); d.textContent = String(str ?? ''); return d.innerHTML; }
+function escAttr(str) { return String(str).replace(/"/g, '&quot;'); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ═══════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════
+function switchTab(name, btn) {
+  document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.ws-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// ═══════════════════════════════════════════
+// THEME
+// ═══════════════════════════════════════════
+document.getElementById('themeBtn').addEventListener('click', () => {
+  isDark = !isDark;
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : '');
+  document.getElementById('themeBtn').textContent = isDark ? '☀' : '☾';
+});
+
+// ═══════════════════════════════════════════
+// API KEY
+// ═══════════════════════════════════════════
+function updateKeyStatus() {
+  const key = document.getElementById('apiKey').value.trim();
+  const dot = document.getElementById('keyDot');
+  const lbl = document.getElementById('keyLabel');
+  if (!key) { dot.className = 'key-dot'; lbl.textContent = 'no key'; }
+  else { dot.className = 'key-dot'; lbl.textContent = 'key entered'; }
+}
+
+async function testKey() {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) { showToast('Paste a key first'); return; }
+  document.getElementById('keyLabel').textContent = 'testing…';
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
+    });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error.message);
+    document.getElementById('keyDot').className = 'key-dot ok';
+    document.getElementById('keyLabel').textContent = 'key works ✓';
+    showToast('API key verified ✓');
+  } catch(e) {
+    document.getElementById('keyDot').className = 'key-dot bad';
+    document.getElementById('keyLabel').textContent = 'invalid key';
+    showToast('Key error: ' + e.message);
+  }
+}
+
+// ═══════════════════════════════════════════
+// GEMINI — single consistent function
+// ═══════════════════════════════════════════
+async function callGemini(prompt) {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) throw new Error('No API key — paste one in the sidebar');
+  // Try models in order — best quality first, fallbacks if rate-limited
+  const MODELS = [
+    'gemini-1.5-flash',
+    'gemini-1.5-flash-8b',
+    'gemini-2.5-flash-lite'
+  ];
+  let lastErr = '';
+  for (const model of MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      const d = await r.json();
+      if (d.error) {
+        // If rate limited, try next model
+        if (d.error.code === 429 || (d.error.message && d.error.message.toLowerCase().includes('demand'))) {
+          lastErr = d.error.message; continue;
+        }
+        throw new Error(d.error.message);
+      }
+      return d.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
+    } catch(e) {
+      if (e.message && (e.message.includes('demand') || e.message.includes('429'))) {
+        lastErr = e.message; continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('All models busy. Wait 30 seconds and try again. (' + lastErr + ')');
+}
+
+// ═══════════════════════════════════════════
+// MODE TOGGLE
+// ═══════════════════════════════════════════
+document.querySelectorAll('.mode-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentMode = btn.dataset.mode;
+    showToast('Mode: ' + currentMode);
+  });
+});
+
+// ═══════════════════════════════════════════
+// FILE UPLOAD
+// ═══════════════════════════════════════════
+document.getElementById('fileInput').addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+const wsDrop = document.querySelector('.workspace');
+wsDrop.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('fileDrop').classList.add('drag'); });
+wsDrop.addEventListener('dragleave', () => document.getElementById('fileDrop').classList.remove('drag'));
+wsDrop.addEventListener('drop', e => {
+  e.preventDefault();
+  document.getElementById('fileDrop').classList.remove('drag');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  uploadedFileName = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = new Uint8Array(ev.target.result);
+      uploadedWorkbook = XLSX.read(data, { type: 'array' });
+      let summary = `File: ${file.name}\nSheets: ${uploadedWorkbook.SheetNames.join(', ')}\n\n`;
+      uploadedWorkbook.SheetNames.forEach(name => {
+        const ws = uploadedWorkbook.Sheets[name];
+        const json = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        const preview = json.slice(0, 80).map(r => r.join(' | ')).join('\n');
+        summary += `--- Sheet: ${name} (${json.length} rows, ${(json[0]||[]).length} cols) ---\n${preview}\n\n`;
+        if (name === uploadedWorkbook.SheetNames[0]) {
+          uploadedHeaders = (json[0] || []).map(String);
+          uploadedRows = json.slice(1).filter(r => r.some(v => v !== '' && v !== null));
+        }
+      });
+      uploadedSummary = summary;
+      document.getElementById('fileLabel').textContent = '✓ ' + file.name;
+      document.getElementById('fileDrop').classList.add('has-file');
+      refreshAllPanels();
+      showToast('File loaded: ' + file.name);
+      addBotMsg(`File <code>${escHtml(file.name)}</code> loaded — <strong>${uploadedRows.length}</strong> rows, <strong>${uploadedHeaders.length}</strong> columns. Try the <strong>Design Studio</strong> to style it, or ask me anything below.`,
+        ['Summarize this file', 'Clean and fix the data', 'Draft a summary email for my manager']);
+    } catch(err) {
+      document.getElementById('fileLabel').textContent = '✗ Could not read file';
+      showToast('File read error: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function clearFile() {
+  uploadedWorkbook = null; uploadedFileName = null; uploadedSummary = null;
+  uploadedHeaders = []; uploadedRows = [];
+  document.getElementById('fileLabel').textContent = 'Click or drag .xlsx / .csv';
+  document.getElementById('fileDrop').classList.remove('has-file');
+  document.getElementById('previewMini').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  hideAllFilePanels();
+  showToast('File cleared');
+}
+
+function hideAllFilePanels() {
+  ['studioNoFile','chartsNoFile','condNoFile','searchNoFile','colMgrNoFile','formulaColNoFile','mergeNoFile','printNoFile','undoNoFile'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'flex';
+  });
+  ['styledTableWrap','chartPanel','condPanel','searchPanel','colMgrPanel','formulaColPanel','mergePanel','printPanel','undoPanel'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  document.getElementById('studioNoFile').style.display = 'flex';
+}
+
+function refreshAllPanels() {
+  buildPreviewMini();
+  buildStudioTable();
+  populateChartCols();
+  initSearchPanel();
+  buildColMgrList();
+  populatePrintCols();
+  renderPrintPreview();
+  const mf1 = document.getElementById('mergeFile1Name');
+  if (mf1) mf1.textContent = uploadedFileName || '—';
+  // Show panels
+  ['studioNoFile','chartsNoFile','condNoFile','searchNoFile','colMgrNoFile','formulaColNoFile','mergeNoFile','printNoFile','undoNoFile'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  document.getElementById('styledTableWrap').style.display = 'block';
+  document.getElementById('chartPanel').style.display = 'flex';
+  document.getElementById('condPanel').style.display = 'flex';
+  document.getElementById('searchPanel').style.display = 'flex';
+  document.getElementById('colMgrPanel').style.display = 'flex';
+  document.getElementById('formulaColPanel').style.display = 'flex';
+  document.getElementById('mergePanel').style.display = 'flex';
+  document.getElementById('printPanel').style.display = 'flex';
+  document.getElementById('undoPanel').style.display = 'flex';
+}
+
+function buildPreviewMini() {
+  const rows = [uploadedHeaders, ...uploadedRows.slice(0, 6)];
+  let html = '<table>';
+  rows.forEach((row, i) => {
+    html += '<tr>' + uploadedHeaders.map((_, j) => {
+      const v = i === 0 ? uploadedHeaders[j] : (uploadedRows[i - 1][j] ?? '');
+      return i === 0 ? `<th>${escHtml(String(v))}</th>` : `<td>${escHtml(String(v))}</td>`;
+    }).join('') + '</tr>';
+  });
+  html += '</table>';
+  document.getElementById('previewScroll').innerHTML = html;
+  document.getElementById('previewMeta').textContent = `${uploadedWorkbook.SheetNames[0]} · ${uploadedRows.length} rows`;
+  document.getElementById('previewMini').style.display = 'block';
+}
+
+// ═══════════════════════════════════════════
+// DESIGN STUDIO
+// ═══════════════════════════════════════════
+function buildStudioTable() {
+  const tbl = document.getElementById('styledTable');
+  let html = '<thead><tr>' + uploadedHeaders.map(h => `<th>${escHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+  uploadedRows.forEach(row => {
+    html += '<tr>' + uploadedHeaders.map((_, i) => `<td>${escHtml(String(row[i] ?? ''))}</td>`).join('') + '</tr>';
+  });
+  html += '</tbody>';
+  tbl.innerHTML = html;
+  applyStudioStyles();
+  enableInlineEdit();
+}
+
+function applyStudioStyles() {
+  const tbl = document.getElementById('styledTable');
+  if (!tbl) return;
+  const s = studioState;
+  tbl.className = '';
+  if (!s.useCustomColors) tbl.classList.add('theme-' + s.theme);
+  tbl.style.fontFamily = s.font;
+  tbl.style.fontSize = s.fontSize;
+  tbl.style.fontWeight = s.bold ? '700' : '400';
+  tbl.style.fontStyle = s.italic ? 'italic' : 'normal';
+  tbl.querySelectorAll('th,td').forEach(c => {
+    c.style.border = s.borders ? '1px solid #ddd' : 'none';
+    c.style.padding = s.padding;
+  });
+  if (s.useCustomColors) {
+    tbl.querySelectorAll('thead th').forEach(th => { th.style.background = s.headerBg; th.style.color = s.headerText; });
+    tbl.querySelectorAll('tbody tr').forEach((tr, i) => {
+      tr.querySelectorAll('td').forEach(td => { td.style.background = (i % 2 === 0 ? s.rowBg : s.rowAlt); });
+    });
+  }
+}
+
+function enableInlineEdit() {
+  const wrap = document.getElementById('styledTableWrap');
+  const clone = wrap.cloneNode(true);
+  wrap.parentNode.replaceChild(clone, wrap);
+  clone.addEventListener('dblclick', e => {
+    const td = e.target.closest('td');
+    if (!td) return;
+    const row = td.parentElement;
+    const tbody = clone.querySelector('tbody');
+    const rowIdx = [...tbody.rows].indexOf(row);
+    const colIdx = td.cellIndex;
+    if (rowIdx < 0 || colIdx < 0) return;
+    const original = td.textContent;
+    td.contentEditable = 'true';
+    td.style.outline = '2px solid var(--red)';
+    td.focus();
+    const range = document.createRange();
+    range.selectNodeContents(td);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    function commit() {
+      const val = td.textContent.trim();
+      td.contentEditable = 'false';
+      td.style.outline = '';
+      if (val !== original) {
+        pushUndo('Edit cell');
+        uploadedRows[rowIdx][colIdx] = val;
+        showToast('Cell updated ✓');
+        buildPreviewMini();
+      }
+    }
+    td.addEventListener('blur', commit, { once: true });
+    td.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { ev.preventDefault(); td.blur(); }
+      if (ev.key === 'Escape') { td.textContent = original; td.blur(); }
+    });
+  });
+}
+
+function applyTheme() { studioState.theme = document.getElementById('themeSelect').value; studioState.useCustomColors = false; applyStudioStyles(); }
+function applyFont() { studioState.font = document.getElementById('fontSelect').value; studioState.fontSize = document.getElementById('fontSizeSelect').value; applyStudioStyles(); }
+function applyPadding() { studioState.padding = document.getElementById('paddingSelect').value; applyStudioStyles(); }
+function toggleStyle(type) { studioState[type] = !studioState[type]; document.getElementById(type + 'Btn').classList.toggle('active', studioState[type]); applyStudioStyles(); }
+function toggleBorders() { studioState.borders = !studioState.borders; document.getElementById('borderBtn').classList.toggle('active', studioState.borders); applyStudioStyles(); }
+function toggleStriped() { studioState.striped = !studioState.striped; document.getElementById('stripedBtn').classList.toggle('active', studioState.striped); applyStudioStyles(); }
+function applyCustomColors() {
+  studioState.headerBg = document.getElementById('headerBgColor').value;
+  studioState.headerText = document.getElementById('headerTextColor').value;
+  studioState.rowBg = document.getElementById('rowBgColor').value;
+  studioState.rowAlt = document.getElementById('rowAltColor').value;
+  studioState.useCustomColors = true;
+  applyStudioStyles();
+}
+
+// ═══════════════════════════════════════════
+// CONDITIONAL FORMATTING
+// ═══════════════════════════════════════════
+let condRuleCount = 0;
+function addCondRule() {
+  const id = ++condRuleCount;
+  const opts = uploadedHeaders.map((h, i) => `<option value="${i}">${escHtml(h)}</option>`).join('');
+  const div = document.createElement('div');
+  div.className = 'cond-rule'; div.id = 'crule_' + id;
+  div.innerHTML = `
+    <select class="cr-col">${opts}</select>
+    <select class="cr-op"><option value="contains">contains</option><option value="equals">equals</option><option value="gt">greater than</option><option value="lt">less than</option><option value="empty">is empty</option><option value="notempty">not empty</option></select>
+    <input type="text" class="cr-val" placeholder="value" style="width:80px">
+    <label style="font-size:11px;color:var(--muted)">bg</label><input type="color" class="cr-bg" value="#fff3cd">
+    <label style="font-size:11px;color:var(--muted)">text</label><input type="color" class="cr-text" value="#7a5900">
+    <button onclick="document.getElementById('crule_${id}').remove()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px">✕</button>`;
+  document.getElementById('condRules').appendChild(div);
+}
+
+function applyCondFormat() {
+  const rules = [...document.querySelectorAll('.cond-rule')].map(div => ({
+    colIdx: parseInt(div.querySelector('.cr-col').value),
+    op: div.querySelector('.cr-op').value,
+    val: div.querySelector('.cr-val').value,
+    bg: div.querySelector('.cr-bg').value,
+    text: div.querySelector('.cr-text').value
+  }));
+  const tbl = document.getElementById('styledTable');
+  if (!tbl) return;
+  let matched = 0;
+  tbl.querySelectorAll('tbody tr').forEach(tr => {
+    const cells = tr.querySelectorAll('td');
+    rules.forEach(rule => {
+      const cell = cells[rule.colIdx]; if (!cell) return;
+      const v = cell.textContent.trim(); const n = parseFloat(v);
+      let match = false;
+      switch(rule.op) {
+        case 'contains': match = v.toLowerCase().includes(rule.val.toLowerCase()); break;
+        case 'equals': match = v.toLowerCase() === rule.val.toLowerCase(); break;
+        case 'gt': match = !isNaN(n) && n > parseFloat(rule.val); break;
+        case 'lt': match = !isNaN(n) && n < parseFloat(rule.val); break;
+        case 'empty': match = v === ''; break;
+        case 'notempty': match = v !== ''; break;
+      }
+      if (match) { cell.style.background = rule.bg; cell.style.color = rule.text; cell.style.fontWeight = '600'; matched++; }
+    });
+  });
+  document.getElementById('condStatus').textContent = `${rules.length} rule(s) applied — ${matched} cells highlighted ✓`;
+  showToast(`${matched} cells highlighted`);
+}
+
+// ═══════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════
+function populateChartCols() {
+  const opts = uploadedHeaders.map((h, i) => `<option value="${i}">${escHtml(h)}</option>`).join('');
+  document.getElementById('chartLabelCol').innerHTML = opts;
+  document.getElementById('chartValueCol').innerHTML = opts;
+  if (uploadedHeaders.length > 1) document.getElementById('chartValueCol').selectedIndex = 1;
+}
+
+function buildChart() {
+  if (!uploadedRows.length) { showToast('No data'); return; }
+  const type = document.getElementById('chartType').value;
+  const li = parseInt(document.getElementById('chartLabelCol').value);
+  const vi = parseInt(document.getElementById('chartValueCol').value);
+  const title = document.getElementById('chartTitle').value || uploadedHeaders[vi] || 'Chart';
+  const pal = PALETTES[document.getElementById('chartPalette').value] || PALETTES.warm;
+  const labels = uploadedRows.map(r => String(r[li] ?? ''));
+  const values = uploadedRows.map(r => { const v = parseFloat(String(r[vi] ?? '').replace(/[^0-9.-]/g, '')); return isNaN(v) ? 0 : v; });
+  const colors = labels.map((_, i) => pal[i % pal.length]);
+  if (currentChart) { currentChart.destroy(); currentChart = null; }
+  const canvas = document.getElementById('chartCanvas');
+  canvas.style.display = 'block';
+  currentChart = new Chart(canvas, {
+    type,
+    data: { labels, datasets: [{ label: uploadedHeaders[vi] || 'Value', data: values, backgroundColor: ['pie','doughnut','polarArea'].includes(type) ? colors : colors[0] + 'cc', borderColor: colors[0], borderWidth: 2, tension: 0.4 }] },
+    options: {
+      responsive: true,
+      plugins: { title: { display: true, text: title, font: { size: 15, weight: '700' }, color: isDark ? '#e8e0d3' : '#2b2622' }, legend: { labels: { color: isDark ? '#8a7f6d' : '#2b2622' } } },
+      scales: ['pie','doughnut','polarArea','radar'].includes(type) ? {} : { x: { ticks: { color: isDark ? '#7a6e5e' : '#8a7f6d' }, grid: { color: isDark ? '#332e27' : '#e8e0d3' } }, y: { ticks: { color: isDark ? '#7a6e5e' : '#8a7f6d' }, grid: { color: isDark ? '#332e27' : '#e8e0d3' } } }
+    }
+  });
+  document.getElementById('chartDlBtn').style.display = 'inline-block';
+  showToast('Chart built ✓');
+}
+
+function downloadChart() {
+  const a = document.createElement('a');
+  a.href = document.getElementById('chartCanvas').toDataURL('image/png', 1.0);
+  a.download = 'cellwright_chart.png'; a.click();
+  showToast('Chart saved as PNG ✓');
+}
+
+// ═══════════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════════
+function openExportModal() { document.getElementById('exportModal').classList.add('open'); }
+function closeExportModal() { document.getElementById('exportModal').classList.remove('open'); }
+document.getElementById('exportModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeExportModal(); });
+
+function doExport(type) {
+  closeExportModal();
+  if (type === 'xlsx') exportXlsx();
+  else if (type === 'html') exportHtml();
+  else if (type === 'csv') exportCsv();
+  else if (type === 'chart') downloadChart();
+}
+
+function hexToArgb(hex) {
+  if (!hex) return 'FF000000';
+  let h = hex.replace('#','').trim();
+  if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  if (h.length !== 6) return 'FF000000';
+  return 'FF' + h.toUpperCase();
+}
+
+function makeBorder(colorArgb) {
+  const side = { style: 'thin', color: { rgb: colorArgb } };
+  return { top: side, bottom: side, left: side, right: side };
+}
+
+function exportXlsx() {
+  if (!uploadedRows.length) { showToast('No data to export'); return; }
+  const THEMES = {
+    default:  { hBg:'#2b2622', hTx:'#ffffff', rBg:'#ffffff', rAlt:'#f7f3ec', border:'#cccccc' },
+    ocean:    { hBg:'#1a3a5c', hTx:'#e8f4ff', rBg:'#f0f7ff', rAlt:'#dceeff', border:'#b3d4f0' },
+    forest:   { hBg:'#1b4332', hTx:'#d8f3dc', rBg:'#f0fff4', rAlt:'#d8f3dc', border:'#a8dbb5' },
+    rose:     { hBg:'#831843', hTx:'#fce7f3', rBg:'#fff0f7', rAlt:'#fce7f3', border:'#f0b8d8' },
+    midnight: { hBg:'#1e1b4b', hTx:'#e0e7ff', rBg:'#f5f3ff', rAlt:'#ede9fe', border:'#b4b0e8' },
+    sunrise:  { hBg:'#92400e', hTx:'#fef3c7', rBg:'#fffbeb', rAlt:'#fef3c7', border:'#f0d080' },
+  };
+  const s = studioState;
+  const pal = s.useCustomColors
+    ? { hBg: s.headerBg, hTx: s.headerText, rBg: s.rowBg, rAlt: s.rowAlt, border: '#cccccc' }
+    : (THEMES[s.theme] || THEMES.default);
+  const fontFamily = s.font.split(',')[0].replace(/['"]/g,'').trim() || 'Calibri';
+  const fontSizePt = Math.max(8, Math.round(parseInt(s.fontSize) * 0.75));
+  const hasBorders = s.borders !== false;
+  const aoa = [uploadedHeaders, ...uploadedRows];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const numCols = uploadedHeaders.length;
+  const numRows = aoa.length;
+  // Collect cond rules
+  const condRules = [...document.querySelectorAll('.cond-rule')].map(div => ({
+    colIdx: parseInt(div.querySelector('.cr-col').value),
+    op: div.querySelector('.cr-op').value,
+    val: div.querySelector('.cr-val')?.value || '',
+    bg: div.querySelector('.cr-bg').value,
+    text: div.querySelector('.cr-text').value
+  }));
+  for (let R = 0; R < numRows; R++) {
+    const isHeader = R === 0;
+    const useAlt = s.striped && !isHeader && R % 2 === 0;
+    for (let C = 0; C < numCols; C++) {
+      const addr = XLSX.utils.encode_cell({ r: R, c: C });
+      if (!ws[addr]) ws[addr] = { v: '', t: 's' };
+      let bgHex = isHeader ? pal.hBg : (useAlt ? pal.rAlt : pal.rBg);
+      let txHex = isHeader ? pal.hTx : '#000000';
+      if (!isHeader && condRules.length) {
+        const rawV = String(ws[addr].v ?? '').trim(); const numV = parseFloat(rawV);
+        for (const rule of condRules) {
+          if (rule.colIdx !== C) continue;
+          let matched = false;
+          switch(rule.op) {
+            case 'contains': matched = rawV.toLowerCase().includes(rule.val.toLowerCase()); break;
+            case 'equals': matched = rawV.toLowerCase() === rule.val.toLowerCase(); break;
+            case 'gt': matched = !isNaN(numV) && numV > parseFloat(rule.val); break;
+            case 'lt': matched = !isNaN(numV) && numV < parseFloat(rule.val); break;
+            case 'empty': matched = rawV === ''; break;
+            case 'notempty': matched = rawV !== ''; break;
+          }
+          if (matched) { bgHex = rule.bg; txHex = rule.text; break; }
+        }
+      }
+      ws[addr].s = {
+        font: { name: fontFamily, sz: fontSizePt, bold: isHeader || s.bold, italic: s.italic, color: { rgb: hexToArgb(txHex) } },
+        fill: { patternType: 'solid', fgColor: { rgb: hexToArgb(bgHex) }, bgColor: { rgb: hexToArgb(bgHex) } },
+        alignment: { horizontal: ws[addr].t === 'n' ? 'right' : 'left', vertical: 'center' },
+        border: hasBorders ? makeBorder(hexToArgb(pal.border || '#cccccc')) : {}
+      };
+    }
+  }
+  ws['!cols'] = uploadedHeaders.map((h, ci) => {
+    let max = h.length;
+    uploadedRows.forEach(r => { const l = String(r[ci] ?? '').length; if (l > max) max = l; });
+    return { wch: Math.min(Math.max(max + 3, 10), 48) };
+  });
+  ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+  ws['!rows'] = Array.from({ length: numRows }, (_, i) => ({ hpt: i === 0 ? 22 : 18 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Styled Data');
+  if (uploadedWorkbook) {
+    uploadedWorkbook.SheetNames.slice(1).forEach(name => {
+      try { XLSX.utils.book_append_sheet(wb, uploadedWorkbook.Sheets[name], name.substring(0, 31)); } catch(_) {}
+    });
+  }
+  XLSX.writeFile(wb, (uploadedFileName || 'data').replace(/\.[^.]+$/, '') + '_styled.xlsx', { bookType: 'xlsx', cellStyles: true });
+  showToast('Styled Excel exported ✓ — colors & fonts baked in');
+}
+
+function getThemeCss(theme) {
+  const t = { default:'thead th{background:#2b2622;color:#fff}tbody tr:nth-child(even) td{background:#f7f3ec}', ocean:'thead th{background:#1a3a5c;color:#e8f4ff}tbody td{background:#f0f7ff}tbody tr:nth-child(even) td{background:#dceeff}', forest:'thead th{background:#1b4332;color:#d8f3dc}tbody td{background:#f0fff4}tbody tr:nth-child(even) td{background:#d8f3dc}', rose:'thead th{background:#831843;color:#fce7f3}tbody td{background:#fff0f7}tbody tr:nth-child(even) td{background:#fce7f3}', midnight:'thead th{background:#1e1b4b;color:#e0e7ff}tbody td{background:#f5f3ff}tbody tr:nth-child(even) td{background:#ede9fe}', sunrise:'thead th{background:#92400e;color:#fef3c7}tbody td{background:#fffbeb}tbody tr:nth-child(even) td{background:#fef3c7}' };
+  return t[theme] || t.default;
+}
+
+function exportHtml() {
+  if (!uploadedRows.length) { showToast('No data'); return; }
+  const tbl = document.getElementById('styledTable');
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escHtml(uploadedFileName || 'Export')}</title>
+  <style>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}body{font-family:${studioState.font};background:#f9f6f0;color:#2b2622;padding:36px 32px}
+  h1{font-size:24px;font-weight:700;margin-bottom:6px}
+  .meta{font-size:12px;color:#8a7f6d;margin-bottom:24px}
+  .wrap{overflow-x:auto;border-radius:6px;box-shadow:0 4px 20px rgba(0,0,0,.08);border:1px solid #e0d9cc}
+  table{border-collapse:collapse;width:100%;font-size:${studioState.fontSize};font-family:${studioState.font}}
+  th,td{padding:${studioState.padding};text-align:left;border:${studioState.borders?'1px solid #ddd':'none'}}
+  th{font-weight:700}${getThemeCss(studioState.theme)}
+  .footer{margin-top:20px;font-size:11px;color:#b0a596;text-align:right}</style></head>
+  <body><h1>${escHtml(uploadedFileName || 'Data Export')}</h1>
+  <div class="meta">${new Date().toLocaleDateString()} · ${uploadedRows.length} rows · Exported from Cellwright</div>
+  <div class="wrap">${tbl.outerHTML}</div>
+  <div class="footer">Cellwright · AI Spreadsheet Agent 🇮🇳</div></body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = (uploadedFileName || 'data').replace(/\.[^.]+$/, '') + '_styled.html';
+  a.click();
+  showToast('HTML exported ✓');
+}
+
+function exportCsv() {
+  if (!uploadedRows.length) { showToast('No data'); return; }
+  const lines = [uploadedHeaders, ...uploadedRows].map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(','));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = (uploadedFileName || 'data').replace(/\.[^.]+$/, '') + '.csv';
+  a.click();
+  showToast('CSV exported ✓');
+}
+
+// ═══════════════════════════════════════════
+// QUICK ACTIONS
+// ═══════════════════════════════════════════
+document.querySelectorAll('.quick-actions button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('chatInput').value = btn.dataset.prompt;
+    autoResize(document.getElementById('chatInput'));
+    document.querySelectorAll('.ws-tab')[0].click();
+    document.getElementById('chatInput').focus();
+  });
+});
+
+// ═══════════════════════════════════════════
+// FORMULA EXPLAINER
+// ═══════════════════════════════════════════
+async function explainFormula() {
+  const formula = document.getElementById('formulaInput').value.trim();
+  if (!formula) { showToast('Paste a formula first'); return; }
+  document.querySelectorAll('.ws-tab')[0].click();
+  addUserMsg('Explain this formula: <code>' + escHtml(formula) + '</code>');
+  conversationHistory.push({ role: 'user', text: 'Explain this formula: ' + formula });
+  showTyping();
+  try {
+    const reply = await callGemini(`Explain this Excel/Sheets formula in plain English, step by step. Be friendly and clear.\nFormula: ${formula}`);
+    removeTyping();
+    addBotMsg(simpleMarkdown(reply), ['Explain another formula', 'How do I write a VLOOKUP?', 'Show me IF formula examples']);
+    conversationHistory.push({ role: 'assistant', text: reply });
+  } catch(e) { removeTyping(); addBotMsg('Error: ' + escHtml(e.message)); }
+}
+
+// ═══════════════════════════════════════════
+// CHAT
+// ═══════════════════════════════════════════
+const chatInput = document.getElementById('chatInput');
+const sendBtn = document.getElementById('sendBtn');
+
+function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+chatInput.addEventListener('input', () => autoResize(chatInput));
+chatInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  if (e.key === 'ArrowUp' && !chatInput.value) { e.preventDefault(); if (promptHistoryIdx < promptHistory.length - 1) { promptHistoryIdx++; chatInput.value = promptHistory[promptHistoryIdx]; autoResize(chatInput); } }
+  if (e.key === 'ArrowDown') { e.preventDefault(); promptHistoryIdx > 0 ? (promptHistoryIdx--, chatInput.value = promptHistory[promptHistoryIdx]) : (promptHistoryIdx = -1, chatInput.value = ''); autoResize(chatInput); }
+});
+sendBtn.addEventListener('click', sendMessage);
+
+// ── ROW SELECTION HANDLER ──
+// Detects "give me rows X,Y,Z with columns A,B" and does it in JS — no AI hallucination
+function tryLocalRowSelect(text) {
+  if (!uploadedRows.length) return false;
+  // Match: "rows 2,4,5,7" or "row 2 4 5 7" or "entries of rows 2,4,5"
+  const rowMatch = text.match(/rows?\s+([\d][\d,\s]+)/i);
+  if (!rowMatch) return false;
+  const rowNums = rowMatch[1].split(/[,\s]+/).map(n=>parseInt(n.trim())).filter(n=>!isNaN(n)&&n>0);
+  if (!rowNums.length) return false;
+
+  // Detect column filter — "columns A, B, C" or "only col X and Y"
+  let colIndices = uploadedHeaders.map((_,i)=>i); // default: all columns
+  const colMatch = text.match(/columns?\s+([^.\n]+)/i);
+  if (colMatch) {
+    const mentioned = colMatch[1].toLowerCase();
+    const filtered = uploadedHeaders.map((h,i)=>({h,i})).filter(({h})=>
+      mentioned.includes(h.toLowerCase()) ||
+      mentioned.includes(h.toLowerCase().replace(/[^a-z0-9]/g,''))
+    );
+    if (filtered.length) colIndices = filtered.map(x=>x.i);
+  }
+
+  // Build the selected data (row numbers are 1-indexed like spreadsheet rows, row 1 = header)
+  const selectedRows = rowNums.map(n => {
+    const dataIdx = n - 2; // row 2 = first data row = index 0
+    if (dataIdx < 0 || dataIdx >= uploadedRows.length) return null;
+    return uploadedRows[dataIdx];
+  }).filter(r => r !== null);
+
+  if (!selectedRows.length) return false;
+
+  // Build Excel from selection
+  const selHeaders = colIndices.map(i => uploadedHeaders[i]);
+  const selData = selectedRows.map(row => colIndices.map(i => row[i] ?? ''));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([selHeaders, ...selData]);
+  ws['!cols'] = selHeaders.map((h,ci) => {
+    let max = h.length;
+    selData.forEach(r => { const l = String(r[ci]??'').length; if(l>max) max=l; });
+    return { wch: Math.min(Math.max(max+3,10),40) };
+  });
+  XLSX.utils.book_append_sheet(wb, ws, 'Selected Rows');
+  const out = XLSX.write(wb, {bookType:'xlsx',type:'array'});
+  const url = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+  const fname = 'selected_rows.xlsx';
+
+  const html = `Selected <strong>${selectedRows.length} rows</strong> (${rowNums.filter((_,i)=>i<selectedRows.length).join(', ')}) with <strong>${selHeaders.length} columns</strong> (${selHeaders.join(', ')}).<br>
+  <a class="dl-link" href="${url}" download="${fname}">⬇ Download ${fname}</a>`;
+  addBotMsg(html, ['Add more rows', 'Change columns', 'Export as CSV']);
+  logChange('Row selection: ' + rowNums.length + ' rows extracted', 'ai');
+  return true;
+}
+
+async function sendMessage() {
+  const text = chatInput.value.trim(); if (!text) return;
+  promptHistory.unshift(text); if (promptHistory.length > 20) promptHistory.pop();
+  promptHistoryIdx = -1;
+  addUserMsg(escHtml(text));
+  conversationHistory.push({ role: 'user', text });
+  chatInput.value = ''; autoResize(chatInput);
+
+  // Try local row-selection first (no AI needed, 100% accurate)
+  if (tryLocalRowSelect(text)) { sendBtn.disabled = false; return; }
+
+  showTyping(); sendBtn.disabled = true;
+  try {
+    const hist = conversationHistory.slice(-12).map(m => (m.role === 'user' ? 'User: ' : 'Assistant: ') + m.text).join('\n\n');
+    const sys = buildSystemPrompt();
+    const reply = await callGemini(sys + '\n\n---\nConversation:\n' + hist);
+    removeTyping();
+    handleAiReply(reply, text);
+    conversationHistory.push({ role: 'assistant', text: reply });
+  } catch(e) {
+    removeTyping();
+    addBotMsg(`<strong>Error:</strong> ${escHtml(e.message)}<br><br>If this is an API key issue, paste your key in the sidebar.`);
+  }
+  sendBtn.disabled = false;
+}
+
+function buildSystemPrompt() {
+  let p = `You are Cellwright, a precise AI spreadsheet agent. Mode: "${currentMode}".
+
+CRITICAL RULES:
+1. When asked to select/extract specific rows by number (e.g. rows 2,4,5), use the EXACT data from the uploaded file summary provided below. Row 1 = header, Row 2 = first data row.
+2. Include EVERY single row number the user mentions. Double-check before responding.
+3. When building a spreadsheet from scratch or editing, append ONLY valid JSON:
+\`\`\`sheetdata
+{"filename":"name.xlsx","sheets":{"Sheet1":[["Col1","Col2"],["r1","r2"]]}}
+\`\`\`
+4. Use **bold**, \`code\`, tables where helpful.
+5. After your answer add: SUGGESTIONS: next step 1|next step 2|next step 3`;
+
+  if (uploadedSummary) {
+    p += `
+
+UPLOADED FILE (use this EXACT data for any row selections):
+${uploadedSummary}`;
+    if (currentMode === 'edit') p += `
+Return COMPLETE sheet contents. Default filename: "${uploadedFileName}".`;
+  }
+  return p;
+}
+
+function handleAiReply(reply, userText) {
+  let suggestions = [];
+  const sugM = reply.match(/^SUGGESTIONS:\s*(.+)$/m);
+  if (sugM) { suggestions = sugM[1].split('|').map(s => s.trim()).filter(Boolean).slice(0, 3); reply = reply.replace(/^SUGGESTIONS:.*$/m, '').trim(); }
+  const sheetM = reply.match(/`{2,3}\s*(?:sheetdata|json)?\s*\n?(\{[\s\S]*?"sheets"[\s\S]*?\})\s*\n?`{2,3}/i);
+  let explanation = reply.replace(/`{2,3}[\s\S]*?`{2,3}/g, '').trim();
+  let html = simpleMarkdown(explanation);
+  if (sheetM) {
+    try {
+      const spec = JSON.parse(sheetM[1]);
+      const blobUrl = buildWorkblob(spec);
+      const fname = spec.filename || 'cellwright_output.xlsx';
+      html += `<br><a class="download-link" href="${blobUrl}" download="${escAttr(fname)}">⬇ Download ${escHtml(fname)}</a>`;
+    } catch(e) { html += `<br><span style="font-size:12px;color:var(--muted)">(Could not build file: ${escHtml(String(e))})</span>`; }
+  }
+  if (!suggestions.length) suggestions = inferSuggestions(userText);
+  addBotMsg(html, suggestions);
+}
+
+function inferSuggestions(p) {
+  p = p.toLowerCase();
+  if (p.includes('clean') || p.includes('fix')) return ['Find duplicates', 'Add a status column', 'Summarize the data'];
+  if (p.includes('summary') || p.includes('analyz')) return ['Draft a summary email', 'Export as styled HTML', 'Show missing fields'];
+  if (p.includes('budget') || p.includes('tracker')) return ['Add a chart', 'Add monthly totals', 'Add percentage columns'];
+  return ['Explain what this data means', 'Build a chart from this', 'Export as styled Excel'];
+}
+
+function buildWorkblob(spec) {
+  const wb = XLSX.utils.book_new();
+  if (uploadedWorkbook) {
+    const touched = new Set(Object.keys(spec.sheets));
+    uploadedWorkbook.SheetNames.forEach(name => {
+      if (!touched.has(name)) try { XLSX.utils.book_append_sheet(wb, uploadedWorkbook.Sheets[name], name.substring(0, 31)); } catch(_) {}
+    });
+  }
+  Object.entries(spec.sheets).forEach(([name, rows]) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    Object.keys(ws).filter(k => k[0] !== '!').forEach(addr => {
+      const cell = ws[addr];
+      if (cell && cell.t === 's' && typeof cell.v === 'string' && cell.v.startsWith('=')) { cell.f = cell.v.substring(1); delete cell.v; delete cell.t; }
+    });
+    XLSX.utils.book_append_sheet(wb, ws, name.substring(0, 31));
+  });
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  return URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
+}
+
+// Chat DOM helpers
+function addUserMsg(html) {
+  const d = document.createElement('div'); d.className = 'msg user';
+  d.innerHTML = `<div class="avatar">You</div><div class="bubble">${html}</div>`;
+  document.getElementById('chatLog').appendChild(d);
+  scrollChat(); msgCount++; updateMeta();
+}
+function addBotMsg(html, suggestions = []) {
+  const chips = suggestions.length ? `<div class="follow-ups">${suggestions.map(s => `<span class="chip" onclick="useChip(this)">${escHtml(s)}</span>`).join('')}</div>` : '';
+  const id = 'cp_' + Date.now();
+  const d = document.createElement('div'); d.className = 'msg bot';
+  d.innerHTML = `<div class="avatar">CW</div><div class="bubble" id="${id}"><button class="copy-btn" onclick="copyBubble('${id}')">copy</button>${html}${chips}</div>`;
+  document.getElementById('chatLog').appendChild(d);
+  scrollChat(); msgCount++; updateMeta();
+}
+function showTyping() {
+  const d = document.createElement('div'); d.className = 'msg bot'; d.id = 'typingMsg';
+  d.innerHTML = `<div class="avatar">CW</div><div class="bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+  document.getElementById('chatLog').appendChild(d); scrollChat();
+}
+function removeTyping() { const t = document.getElementById('typingMsg'); if (t) t.remove(); }
+function scrollChat() { const l = document.getElementById('chatLog'); l.scrollTop = l.scrollHeight; }
+function updateMeta() { document.getElementById('chatMeta').textContent = msgCount + ' message' + (msgCount !== 1 ? 's' : ''); }
+function useChip(el) { chatInput.value = el.textContent; autoResize(chatInput); chatInput.focus(); }
+function copyBubble(id) { const el = document.getElementById(id); navigator.clipboard.writeText(el.innerText.replace(/^copy\n/, '').trim()).then(() => showToast('Copied ✓')); }
+function exportChat() {
+  let out = 'Cellwright Chat Export\n' + new Date().toLocaleString() + '\n\n';
+  document.querySelectorAll('.msg').forEach(m => { out += (m.classList.contains('user') ? 'YOU: ' : 'CELLWRIGHT: ') + m.querySelector('.bubble').innerText.replace(/^copy\n/, '').trim() + '\n\n---\n\n'; });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out], { type: 'text/plain' }));
+  a.download = 'cellwright_chat.txt'; a.click(); showToast('Chat exported ✓');
+}
+function clearChat() {
+  if (!confirm('Clear conversation?')) return;
+  document.getElementById('chatLog').innerHTML = ''; conversationHistory = []; msgCount = 0; updateMeta();
+  addBotMsg('Cleared. Ready for a fresh start.');
+}
+
+// Markdown
+function simpleMarkdown(text) {
+  let s = escHtml(text);
+  s = s.replace(/((?:\|[^\n]+\|\n?)+)/g, block => {
+    const lines = block.trim().split('\n').filter(l => l.includes('|'));
+    if (lines.length < 2) return block;
+    const rows = lines.filter(l => !/^\s*\|?[-:\s|]+\|?\s*$/.test(l));
+    if (!rows.length) return block;
+    let out = '<table>';
+    rows.forEach((row, i) => {
+      const cells = row.split('|').map(c => c.trim()).filter((c, j, a) => !(j === 0 && c === '') && !(j === a.length - 1 && c === ''));
+      out += `<tr>${cells.map(c => i === 0 ? `<th>${c}</th>` : `<td>${c}</td>`).join('')}</tr>`;
+    });
+    return out + '</table>';
+  });
+  s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/^#{1,3}\s+(.+)$/gm, '<strong style="font-size:15px">$1</strong>');
+  s = s.replace(/^[•·-]\s+(.+)$/gm, '&bull; $1<br>');
+  s = s.replace(/\n{2,}/g, '<br><br>');
+  s = s.replace(/\n/g, '<br>');
+  return s;
+}
+
+// ═══════════════════════════════════════════
+// SEARCH & FILTER
+// ═══════════════════════════════════════════
+const activeChipKeys = new Set();
+
+function initSearchPanel() {
+  if (!uploadedHeaders.length) return;
+  const colSel = document.getElementById('searchColFilter');
+  const sortSel = document.getElementById('searchSortCol');
+  colSel.innerHTML = '<option value="all">All columns</option>' + uploadedHeaders.map((h, i) => `<option value="${i}">${escHtml(h)}</option>`).join('');
+  sortSel.innerHTML = '<option value="">Sort by…</option>' + uploadedHeaders.map((h, i) => `<option value="${i}">${escHtml(h)}</option>`).join('');
+  buildValueChips();
+  applySearchFilter();
+}
+
+function buildValueChips() {
+  const wrap = document.getElementById('colValueFilters');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  activeChipKeys.clear();
+  for (let ci = 0; ci < uploadedHeaders.length; ci++) {
+    const vals = [...new Set(uploadedRows.map(r => String(r[ci] || '')).filter(Boolean))];
+    if (vals.length >= 2 && vals.length <= 12) {
+      const lbl = document.createElement('span');
+      lbl.textContent = uploadedHeaders[ci] + ':';
+      lbl.style.cssText = 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:"JetBrains Mono",monospace;align-self:center';
+      wrap.appendChild(lbl);
+      vals.slice(0, 8).forEach(val => {
+        const btn = document.createElement('button');
+        btn.textContent = val; btn.className = 'filter-chip';
+        btn.dataset.col = ci; btn.dataset.val = val;
+        btn.onclick = () => {
+          const key = ci + ':' + val;
+          if (activeChipKeys.has(key)) { activeChipKeys.delete(key); btn.classList.remove('active'); }
+          else { activeChipKeys.add(key); btn.classList.add('active'); }
+          applySearchFilter();
+        };
+        wrap.appendChild(btn);
+      });
+      break; // one column of chips max for readability
+    }
+  }
+}
+
+function applySearchFilter() {
+  if (!uploadedRows.length) return;
+  const term = (document.getElementById('searchGlobal')?.value || '').toLowerCase().trim();
+  const colIdx = document.getElementById('searchColFilter')?.value || 'all';
+  const sortC = document.getElementById('searchSortCol')?.value;
+  const sortD = document.getElementById('searchSortDir')?.value || 'asc';
+
+  let filtered = uploadedRows.filter(row => {
+    const textOk = !term || (colIdx === 'all' ? row.some(v => String(v || '').toLowerCase().includes(term)) : String(row[parseInt(colIdx)] || '').toLowerCase().includes(term));
+    const chipOk = activeChipKeys.size === 0 || [...activeChipKeys].every(key => {
+      const [ci, cv] = key.split(':');
+      return String(row[parseInt(ci)] || '').toLowerCase() === cv.toLowerCase();
+    });
+    return textOk && chipOk;
+  });
+
+  if (sortC) {
+    const si = parseInt(sortC);
+    filtered = [...filtered].sort((a, b) => {
+      const av = String(a[si] || ''), bv = String(b[si] || '');
+      const an = parseFloat(av), bn = parseFloat(bv);
+      const cmp = (!isNaN(an) && !isNaN(bn)) ? an - bn : av.localeCompare(bv);
+      return sortD === 'asc' ? cmp : -cmp;
+    });
+  }
+
+  const info = document.getElementById('searchResultInfo');
+  if (info) info.textContent = `${filtered.length} of ${uploadedRows.length} rows`;
+  renderSearchTable(filtered, term);
+}
+
+function renderSearchTable(rows, term) {
+  const tbl = document.getElementById('searchResultTable');
+  if (!tbl) return;
+  const hl = (str) => {
+    if (!term) return escHtml(str);
+    const idx = str.toLowerCase().indexOf(term);
+    if (idx < 0) return escHtml(str);
+    return escHtml(str.slice(0, idx)) + `<mark style="background:#fff3cd;color:#7a5900;border-radius:2px">${escHtml(str.slice(idx, idx + term.length))}</mark>` + escHtml(str.slice(idx + term.length));
+  };
+  let html = `<thead><tr style="position:sticky;top:0;z-index:2">${uploadedHeaders.map((h, i) => `<th onclick="showColStats(${i})" style="padding:8px 12px;background:var(--p2);color:var(--muted);font-size:11px;text-align:left;border:1px solid var(--grid);cursor:pointer;white-space:nowrap;font-family:'JetBrains Mono',monospace" title="Click for column stats">${escHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
+  rows.slice(0, 300).forEach((row, ri) => {
+    const bg = ri % 2 !== 0 ? 'background:var(--bg)' : '';
+    html += `<tr style="${bg}">${uploadedHeaders.map((_, ci) => `<td style="padding:7px 12px;border:1px solid var(--grid);font-size:13px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis" title="${escAttr(String(row[ci] ?? ''))}">${hl(String(row[ci] ?? ''))}</td>`).join('')}</tr>`;
+  });
+  html += '</tbody>';
+  tbl.innerHTML = html;
+}
+
+function clearSearchFilter() {
+  document.getElementById('searchGlobal').value = '';
+  document.getElementById('searchColFilter').value = 'all';
+  document.getElementById('searchSortCol').value = '';
+  activeChipKeys.clear();
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  applySearchFilter();
+}
+
+function showColStats(colIdx) {
+  const vals = uploadedRows.map(r => String(r[colIdx] ?? ''));
+  const filled = vals.filter(v => v !== '').length;
+  const unique = [...new Set(vals)];
+  const nums = vals.map(v => parseFloat(v)).filter(v => !isNaN(v));
+  document.getElementById('colStatsName').textContent = uploadedHeaders[colIdx];
+  const stats = [
+    { l: 'Total', v: vals.length }, { l: 'Filled', v: filled },
+    { l: 'Empty', v: vals.length - filled }, { l: 'Unique', v: unique.length },
+    ...(nums.length ? [{ l: 'Min', v: Math.min(...nums) }, { l: 'Max', v: Math.max(...nums) }, { l: 'Sum', v: nums.reduce((a, b) => a + b, 0).toLocaleString() }, { l: 'Avg', v: (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1) }] : [])
+  ];
+  document.getElementById('colStatsBody').innerHTML = stats.map(s => `<div class="stat-cell"><div class="stat-val">${s.v}</div><div class="stat-lbl">${s.l}</div></div>`).join('');
+  const freq = {};
+  vals.filter(v => v).forEach(v => freq[v] = (freq[v] || 0) + 1);
+  const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  document.getElementById('colStatsTop').innerHTML = top.length ? '<strong style="font-size:11px;font-family:\'JetBrains Mono\',monospace">Top values: </strong>' + top.map(([v, c]) => `<span style="font-size:11px;margin-right:10px;font-family:\'JetBrains Mono\',monospace">${escHtml(v || '(empty)')} <span style="color:var(--red)">${c}×</span></span>`).join('') : '';
+  document.getElementById('colStatsPanel').style.display = 'flex';
+}
+
+// ═══════════════════════════════════════════
+// UNDO / REDO
+// ═══════════════════════════════════════════
+function pushUndo(label) {
+  undoStack.push({ label: label || 'Edit', headers: [...uploadedHeaders], rows: uploadedRows.map(r => [...r]) });
+  if (undoStack.length > 40) undoStack.shift();
+  redoStack.length = 0;
+  refreshUndoUI();
+}
+
+function doUndo() {
+  if (!undoStack.length) { showToast('Nothing to undo'); return; }
+  redoStack.push({ label: undoStack[undoStack.length - 1].label, headers: [...uploadedHeaders], rows: uploadedRows.map(r => [...r]) });
+  const snap = undoStack.pop();
+  uploadedHeaders = snap.headers; uploadedRows = snap.rows;
+  rebuildAfterEdit(); showToast('Undone ✓'); refreshUndoUI();
+}
+
+function doRedo() {
+  if (!redoStack.length) { showToast('Nothing to redo'); return; }
+  undoStack.push({ label: redoStack[redoStack.length - 1].label, headers: [...uploadedHeaders], rows: uploadedRows.map(r => [...r]) });
+  const snap = redoStack.pop();
+  uploadedHeaders = snap.headers; uploadedRows = snap.rows;
+  rebuildAfterEdit(); showToast('Redone ✓'); refreshUndoUI();
+}
+
+function refreshUndoUI() {
+  const ub = document.getElementById('undoBtn');
+  const rb = document.getElementById('redoBtn');
+  if (ub) { ub.disabled = undoStack.length === 0; ub.style.opacity = undoStack.length ? '1' : '.4'; }
+  if (rb) { rb.disabled = redoStack.length === 0; rb.style.opacity = redoStack.length ? '1' : '.4'; }
+  const list = document.getElementById('undoHistoryList');
+  if (!list) return;
+  list.innerHTML = undoStack.length
+    ? [...undoStack].reverse().slice(0, 10).map((s, i) => `<div class="undo-history-item"><span>${i === 0 ? '🔵' : '⚪'}</span><span style="flex:1">${escHtml(s.label)}</span><span style="color:var(--muted)">${s.rows.length} rows</span></div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);padding:7px">No history yet.</div>';
+}
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); }
+});
+
+function rebuildAfterEdit() {
+  buildStudioTable(); applySearchFilter(); buildColMgrList(); populateChartCols();
+  buildPreviewMini(); populatePrintCols(); renderPrintPreview();
+  const mf1 = document.getElementById('mergeFile1Name');
+  if (mf1) mf1.textContent = uploadedFileName || '—';
+}
+
+// ═══════════════════════════════════════════
+// COLUMN MANAGER
+// ═══════════════════════════════════════════
+function buildColMgrList() {
+  if (!uploadedHeaders.length) return;
+  if (colMgrCols.length !== uploadedHeaders.length) {
+    colMgrCols = uploadedHeaders.map((h, i) => ({ origIdx: i, name: h, visible: true }));
+  }
+  renderColMgrList();
+}
+
+function renderColMgrList() {
+  const list = document.getElementById('colMgrList');
+  if (!list) return;
+  list.innerHTML = colMgrCols.map((col, pos) => `
+    <div class="cmg-row" data-pos="${pos}" draggable="true"
+      ondragstart="cmgDragStart(event,${pos})" ondragover="cmgDragOver(event,${pos})" ondrop="cmgDrop(event,${pos})" ondragleave="this.style.borderColor='var(--grid)'">
+      <span style="color:var(--muted);font-size:16px">⠿</span>
+      <span style="font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;min-width:20px">${pos + 1}</span>
+      <input type="text" value="${escAttr(col.name)}" onchange="colMgrCols[${pos}].name=this.value"
+        style="flex:1;background:var(--bg);border:1px solid var(--grid);border-radius:5px;padding:5px 8px;font-size:13px;color:var(--text);font-family:'Inter',sans-serif">
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap">
+        <input type="checkbox" ${col.visible ? 'checked' : ''} onchange="colMgrCols[${pos}].visible=this.checked" style="accent-color:var(--red)"> Show
+      </label>
+      <button onclick="cmgDeleteCol(${pos})" style="background:none;border:1px solid var(--grid);border-radius:5px;padding:4px 8px;color:var(--muted);cursor:pointer;font-size:11px;transition:all .12s" onmouseover="this.style.borderColor='var(--red)';this.style.color='var(--red)'" onmouseout="this.style.borderColor='var(--grid)';this.style.color='var(--muted)'">✕</button>
+    </div>`).join('');
+}
+
+let cmgDragFrom = null;
+function cmgDragStart(e, pos) { cmgDragFrom = pos; e.dataTransfer.effectAllowed = 'move'; }
+function cmgDragOver(e, pos) { e.preventDefault(); document.querySelectorAll('.cmg-row')[pos].style.borderColor = 'var(--red)'; }
+function cmgDrop(e, pos) {
+  e.preventDefault();
+  document.querySelectorAll('.cmg-row')[pos].style.borderColor = 'var(--grid)';
+  if (cmgDragFrom === null || cmgDragFrom === pos) return;
+  const item = colMgrCols.splice(cmgDragFrom, 1)[0];
+  colMgrCols.splice(pos, 0, item);
+  cmgDragFrom = null;
+  renderColMgrList();
+}
+
+function cmgDeleteCol(pos) {
+  if (!confirm(`Delete column "${colMgrCols[pos].name}"?`)) return;
+  pushUndo('Delete column: ' + colMgrCols[pos].name);
+  const origIdx = colMgrCols[pos].origIdx;
+  colMgrCols.splice(pos, 1);
+  uploadedHeaders.splice(origIdx, 1);
+  uploadedRows.forEach(r => r.splice(origIdx, 1));
+  colMgrCols = uploadedHeaders.map((h, i) => ({ origIdx: i, name: h, visible: true }));
+  renderColMgrList();
+  rebuildAfterEdit();
+  showToast('Column deleted ✓');
+}
+
+function colMgrAddCol() {
+  const name = prompt('New column name:');
+  if (!name) return;
+  pushUndo('Add column: ' + name);
+  uploadedHeaders.push(name);
+  uploadedRows.forEach(r => r.push(''));
+  colMgrCols = uploadedHeaders.map((h, i) => ({ origIdx: i, name: h, visible: true }));
+  renderColMgrList();
+  rebuildAfterEdit();
+  showToast('Column added ✓');
+}
+
+function colMgrApply() {
+  pushUndo('Apply column changes');
+  const visible = colMgrCols.filter(c => c.visible);
+  const newHeaders = visible.map(c => c.name);
+  const newRows = uploadedRows.map(row => visible.map(c => row[c.origIdx] ?? ''));
+  uploadedHeaders = newHeaders; uploadedRows = newRows;
+  colMgrCols = uploadedHeaders.map((h, i) => ({ origIdx: i, name: h, visible: true }));
+  renderColMgrList();
+  rebuildAfterEdit();
+  showToast('Column order applied ✓');
+}
+
+// ═══════════════════════════════════════════
+// FORMULA COLUMN BUILDER
+// ═══════════════════════════════════════════
+async function buildFormulaCol() {
+  const name = document.getElementById('newColName').value.trim();
+  const desc = document.getElementById('newColDesc').value.trim();
+  if (!name) { showToast('Enter a column name'); return; }
+  if (!desc) { showToast('Describe what the column should contain'); return; }
+  if (!uploadedRows.length) { showToast('Upload a file first'); return; }
+  const btn = document.getElementById('formulaColBtn');
+  const status = document.getElementById('formulaColStatus');
+  btn.disabled = true; btn.textContent = '⏳ Generating…';
+  status.style.display = 'block'; status.textContent = 'AI is computing values for all rows…';
+  const prompt = `You are filling a new spreadsheet column called "${name}".
+Description: "${desc}"
+Columns: ${uploadedHeaders.join(', ')}
+Total rows: ${uploadedRows.length}
+
+Return ONLY a valid JSON array of exactly ${uploadedRows.length} values (strings or numbers). No explanation, no markdown.
+Example: ["val1","val2","val3"]
+
+All rows:
+${uploadedRows.map((r, i) => `Row ${i + 2}: ` + uploadedHeaders.map((h, j) => `${h}="${r[j] || ''}"`).join(', ')).join('\n')}`;
+  try {
+    const reply = await callGemini(prompt);
+    const match = reply.match(/\[[\s\S]*\]/);
+    if (!match) throw new Error('Could not parse AI response as a list');
+    const values = JSON.parse(match[0]);
+    if (values.length !== uploadedRows.length) throw new Error(`Got ${values.length} values, expected ${uploadedRows.length}`);
+    pendingFormulaValues = values; pendingFormulaName = name;
+    let html = `<thead><tr><th style="padding:5px 9px;background:var(--p2);color:var(--muted);font-size:11px;border:1px solid var(--grid)">Row</th>${uploadedHeaders.slice(0, 3).map(h => `<th style="padding:5px 9px;background:var(--p2);color:var(--muted);font-size:11px;border:1px solid var(--grid)">${escHtml(h)}</th>`).join('')}<th style="padding:5px 9px;background:rgba(47,93,79,.1);color:var(--ink);font-size:11px;border:1px solid var(--grid)">✦ ${escHtml(name)}</th></tr></thead><tbody>`;
+    values.slice(0, 10).forEach((v, i) => {
+      html += `<tr><td style="padding:4px 9px;border:1px solid var(--grid);font-size:11px;color:var(--muted)">${i + 2}</td>${uploadedHeaders.slice(0, 3).map((_, j) => `<td style="padding:4px 9px;border:1px solid var(--grid);font-size:12px">${escHtml(String(uploadedRows[i][j] ?? ''))}</td>`).join('')}<td style="padding:4px 9px;border:1px solid var(--grid);font-size:12px;color:var(--ink);font-weight:600">${escHtml(String(v))}</td></tr>`;
+    });
+    html += '</tbody>';
+    document.getElementById('formulaColPreviewTitle').textContent = `Preview — first ${Math.min(10, values.length)} of ${values.length} rows:`;
+    document.getElementById('formulaColPreviewTable').innerHTML = html;
+    document.getElementById('formulaColPreview').style.display = 'flex';
+    status.textContent = `✓ ${values.length} values generated. Review and accept below.`;
+  } catch(e) {
+    status.textContent = 'Error: ' + e.message;
+    showToast('Generation failed');
+  }
+  btn.disabled = false; btn.textContent = '✦ Generate column with AI';
+}
+
+function acceptFormulaCol() {
+  if (!pendingFormulaValues.length) return;
+  pushUndo('Add column: ' + pendingFormulaName);
+  uploadedHeaders.push(pendingFormulaName);
+  uploadedRows.forEach((r, i) => r.push(String(pendingFormulaValues[i] ?? '')));
+  const hist = document.getElementById('formulaColHistoryList');
+  const histWrap = document.getElementById('formulaColHistory');
+  if (hist) {
+    const item = document.createElement('div');
+    item.style.cssText = 'padding:6px 10px;background:var(--p2);border:1px solid var(--grid);border-radius:5px;font-size:12px;font-family:"JetBrains Mono",monospace;color:var(--ink)';
+    item.textContent = `✦ "${pendingFormulaName}" — ${pendingFormulaValues.length} values`;
+    hist.prepend(item);
+    histWrap.style.display = 'flex';
+  }
+  document.getElementById('formulaColPreview').style.display = 'none';
+  document.getElementById('newColName').value = '';
+  document.getElementById('newColDesc').value = '';
+  document.getElementById('formulaColStatus').textContent = '';
+  pendingFormulaValues = []; pendingFormulaName = '';
+  colMgrCols = uploadedHeaders.map((h, i) => ({ origIdx: i, name: h, visible: true }));
+  rebuildAfterEdit();
+  showToast('Column added ✓');
+}
+
+// ═══════════════════════════════════════════
+// MERGE FILES
+// ═══════════════════════════════════════════
+function handleMergeFile(input) {
+  const file = input.files[0]; if (!file) return;
+  mergeFile2Data.name = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = new Uint8Array(ev.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      mergeFile2Data.headers = (json[0] || []).map(String);
+      mergeFile2Data.rows = json.slice(1).filter(r => r.some(v => v !== ''));
+      document.getElementById('mergeFile2Label').textContent = '✓ ' + file.name + ' — ' + mergeFile2Data.rows.length + ' rows';
+      const btn = document.getElementById('mergeBtn');
+      btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer';
+      showToast('Second file loaded ✓');
+    } catch(e) { showToast('Could not read file: ' + e.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function runMerge() {
+  if (!mergeFile2Data.rows.length) { showToast('Upload a second file first'); return; }
+  const mode = document.getElementById('mergeMode').value;
+  const btn = document.getElementById('mergeBtn');
+  const status = document.getElementById('mergeStatus');
+  btn.disabled = true; btn.textContent = '⏳ Merging…';
+  status.style.display = 'block'; status.textContent = 'Working…';
+  let mergedRows = [];
+  if (mode === 'append') {
+    mergedRows = mergeFile2Data.rows.map(r => uploadedHeaders.map((h, i) => { const si = mergeFile2Data.headers.indexOf(h); return si >= 0 ? r[si] : (r[i] ?? ''); }));
+    status.textContent = `✓ ${mergedRows.length} rows mapped. Review and accept below.`;
+  } else {
+    // Smart / dedup — AI maps columns
+    try {
+      const prompt = `Map columns from a second spreadsheet to the primary format.
+Primary columns: ${JSON.stringify(uploadedHeaders)}
+Second file columns: ${JSON.stringify(mergeFile2Data.headers)}
+Sample rows from second file: ${JSON.stringify(mergeFile2Data.rows.slice(0, 5))}
+
+Return ONLY a JSON array where each element is one row for the primary format (${uploadedHeaders.length} values in order).
+Map by meaning even if names differ. For ${mergeFile2Data.rows.length} total rows.
+Reply: [["val","val",...], ...]`;
+      const reply = await callGemini(prompt);
+      const match = reply.match(/\[[\s\S]*\]/);
+      if (match) mergedRows = JSON.parse(match[0]);
+      else throw new Error('Could not parse response');
+    } catch(e) {
+      // Fallback to positional
+      mergedRows = mergeFile2Data.rows.map(r => uploadedHeaders.map((_, i) => r[i] ?? ''));
+      status.textContent = `AI mapping failed, used positional match instead.`;
+    }
+    if (mode === 'dedup') {
+      const seen = new Set(uploadedRows.map(r => r.join('|')));
+      mergedRows = mergedRows.filter(r => !seen.has(r.join('|')));
+    }
+    status.textContent = `✓ ${mergedRows.length} rows ready to append.`;
+  }
+  pendingMergeRows = mergedRows;
+  let html = `<thead><tr>${uploadedHeaders.map(h => `<th style="padding:5px 9px;background:var(--p2);color:var(--muted);font-size:11px;border:1px solid var(--grid)">${escHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
+  mergedRows.slice(0, 8).forEach(r => {
+    html += `<tr>${r.map(v => `<td style="padding:5px 9px;border:1px solid var(--grid);font-size:12px">${escHtml(String(v ?? ''))}</td>`).join('')}</tr>`;
+  });
+  html += '</tbody>';
+  document.getElementById('mergePreviewTitle').textContent = `${mergedRows.length} rows ready to append (showing first ${Math.min(8, mergedRows.length)}):`;
+  document.getElementById('mergePreviewTable').innerHTML = html;
+  document.getElementById('mergePreview').style.display = 'flex';
+  btn.disabled = false; btn.textContent = '🔀 Merge files';
+}
+
+function acceptMerge() {
+  if (!pendingMergeRows.length) return;
+  pushUndo('Merge file: ' + mergeFile2Data.name);
+  uploadedRows.push(...pendingMergeRows);
+  pendingMergeRows = [];
+  document.getElementById('mergePreview').style.display = 'none';
+  document.getElementById('mergeStatus').textContent = `✓ ${uploadedRows.length} total rows now in your data.`;
+  mergeFile2Data = { headers: [], rows: [], name: '' };
+  document.getElementById('mergeFile2Label').textContent = 'Click to upload second file (.xlsx / .csv)';
+  const btn = document.getElementById('mergeBtn');
+  btn.disabled = true; btn.style.opacity = '.4'; btn.style.cursor = 'not-allowed'; btn.textContent = '🔀 Merge files';
+  rebuildAfterEdit();
+  showToast('Files merged ✓ — ' + uploadedRows.length + ' total rows');
+}
+
+// ═══════════════════════════════════════════
+// PRINT VIEW
+// ═══════════════════════════════════════════
+function populatePrintCols() {
+  const sel = document.getElementById('printColSelect');
+  // print view doesn't have a multi-select; just render directly
+}
+
+function buildPrintContent() {
+  const title = document.getElementById('printTitle')?.value || uploadedFileName || 'Data Report';
+  const subtitle = document.getElementById('printSubtitle')?.value || '';
+  const striped = document.getElementById('printStriped')?.checked !== false;
+  const borders = document.getElementById('printBorders')?.checked !== false;
+  const bdr = borders ? '1px solid #ddd' : 'none';
+  const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<div style="font-family:Georgia,serif;color:#1a1a1a;max-width:900px;margin:0 auto">
+    <div style="border-bottom:2px solid #1a1a1a;padding-bottom:10px;margin-bottom:16px">
+      <div style="font-size:22px;font-weight:700">${escHtml(title)}</div>
+      ${subtitle ? `<div style="font-size:13px;color:#666;margin-top:3px">${escHtml(subtitle)}</div>` : ''}
+      <div style="font-size:11px;color:#888;margin-top:5px;font-family:monospace">${today} · ${uploadedRows.length} records · ${uploadedHeaders.length} columns</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr style="background:#1a1a1a;color:#fff">${uploadedHeaders.map(h => `<th style="padding:7px 10px;text-align:left;border:${bdr};font-weight:600">${escHtml(h)}</th>`).join('')}</tr></thead>
+      <tbody>${uploadedRows.map((row, ri) => `<tr style="${striped && ri % 2 !== 0 ? 'background:#f9f6f0' : ''}">${row.map(v => `<td style="padding:6px 10px;border:${bdr}">${escHtml(String(v ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>
+    <div style="margin-top:16px;font-size:10px;color:#bbb;font-family:monospace;text-align:right">Generated by Cellwright · ${today}</div>
+  </div>`;
+}
+
+function renderPrintPreview() {
+  const area = document.getElementById('printPreviewArea');
+  if (!area || !uploadedHeaders.length) return;
+  area.innerHTML = buildPrintContent();
+  area.style.display = 'block';
+}
+
+function doPrint() {
+  if (!uploadedHeaders.length) { showToast('Nothing to print'); return; }
+  const win = window.open('', '_blank');
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Print</title><style>body{margin:20px;font-family:Georgia,serif}table{border-collapse:collapse;width:100%}th,td{padding:6px 10px;font-size:11px;text-align:left}th{background:#1a1a1a!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr:nth-child(even) td{background:#f9f6f0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{margin:15mm}}</style></head><body>${buildPrintContent()}</body></html>`);
+  win.document.close();
+  setTimeout(() => win.print(), 500);
+}
+
+function downloadPrintHtml() {
+  if (!uploadedHeaders.length) { showToast('No data'); return; }
+  const title = document.getElementById('printTitle')?.value || 'report';
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escHtml(title)}</title><style>body{margin:32px 40px;font-family:Georgia,serif;color:#1a1a1a;background:#fff}table{border-collapse:collapse;width:100%}th,td{padding:7px 10px;font-size:12px;text-align:left;border:1px solid #ddd}th{background:#1a1a1a;color:#fff;font-weight:600}tr:nth-child(even) td{background:#f9f6f0}</style></head><body>${buildPrintContent()}</body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '_print.html';
+  a.click(); showToast('Print HTML saved ✓');
+}
+
+// ═══════════════════════════════════════════
+// CLAUDE LOG
+// ═══════════════════════════════════════════
+const claudeLog = [];
+function logAction(msg, tag='ai') {
+  const now = new Date();
+  const time = now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  claudeLog.unshift({time, msg, tag});
+  renderClaudeLog();
+}
+function renderClaudeLog() {
+  const list = document.getElementById('claudeLogList');
+  if (!list) return;
+  if (!claudeLog.length) {
+    list.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px;font-family:'JetBrains Mono',monospace">Log is empty.</div>';
+    return;
+  }
+  list.innerHTML = claudeLog.slice(0,60).map(e => `
+    <div class="log-item">
+      <span class="log-time">${e.time}</span>
+      <span class="log-action">${escHtml(e.msg)}</span>
+      <span class="log-tag ${e.tag}">${e.tag.toUpperCase()}</span>
+    </div>`).join('');
+}
+function exportClaudeLog() {
+  const txt = claudeLog.map(e => `[${e.time}] [${e.tag.toUpperCase()}] ${e.msg}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt],{type:'text/plain'}));
+  a.download = 'cellwright_log.txt'; a.click();
+  showToast('Log exported ✓');
+}
+function clearClaudeLog() {
+  claudeLog.length = 0; renderClaudeLog(); showToast('Log cleared');
+}
+
+// ═══════════════════════════════════════════
+// REFRESH ALL PANELS — wire up new tabs
+// ═══════════════════════════════════════════
+const _origRefreshAllPanels = refreshAllPanels;
+refreshAllPanels = function() {
+  _origRefreshAllPanels();
+  // Audit
+  const anf = document.getElementById('auditNoFile');
+  const ap = document.getElementById('auditPanel');
+  if(anf) anf.style.display='none';
+  if(ap) ap.style.display='flex';
+  // Sensitivity
+  const snf = document.getElementById('sensitivityNoFile');
+  const sp = document.getElementById('sensitivityPanel');
+  if(snf) snf.style.display='none';
+  if(sp) sp.style.display='flex';
+  populateSensitivityCols();
+};
+
+// ═══════════════════════════════════════════
+// FORMULA / DATA AUDIT
+// ═══════════════════════════════════════════
+function runFormulaAudit() {
+  if (!uploadedRows.length) { showToast('Upload a file first'); return; }
+  const status = document.getElementById('auditStatus');
+  const issueList = document.getElementById('auditIssueList');
+  const cards = document.getElementById('auditSummaryCards');
+  status.style.display = 'block'; status.textContent = 'Scanning…';
+  issueList.innerHTML = '';
+
+  const issues = [];
+  let missingCount = 0, dupCount = 0, outlierCount = 0, formatCount = 0;
+
+  // 1. Missing values
+  uploadedRows.forEach((row, ri) => {
+    row.forEach((val, ci) => {
+      if (val === '' || val === null || val === undefined) {
+        missingCount++;
+        if (missingCount <= 30) issues.push({sev:'warn', msg:`Empty cell at row ${ri+2}, column "${uploadedHeaders[ci]}"`, loc:`R${ri+2}C${ci+1}`});
+      }
+    });
+  });
+
+  // 2. Duplicate rows
+  const seen = new Map();
+  uploadedRows.forEach((row, ri) => {
+    const key = row.join('|');
+    if (seen.has(key)) {
+      dupCount++;
+      if (dupCount <= 10) issues.push({sev:'err', msg:`Duplicate row: Row ${ri+2} is identical to Row ${seen.get(key)+2}`, loc:`R${ri+2}`});
+    } else seen.set(key, ri);
+  });
+
+  // 3. Outliers per numeric column (3× std dev)
+  uploadedHeaders.forEach((h, ci) => {
+    const nums = uploadedRows.map(r => parseFloat(String(r[ci]||'').replace(/[^0-9.-]/g,''))).filter(v => !isNaN(v));
+    if (nums.length < 5) return;
+    const mean = nums.reduce((a,b)=>a+b,0)/nums.length;
+    const std = Math.sqrt(nums.map(v=>(v-mean)**2).reduce((a,b)=>a+b,0)/nums.length);
+    if (std === 0) return;
+    uploadedRows.forEach((row, ri) => {
+      const v = parseFloat(String(row[ci]||'').replace(/[^0-9.-]/g,''));
+      if (!isNaN(v) && Math.abs(v-mean) > 3*std) {
+        outlierCount++;
+        if (outlierCount <= 10) issues.push({sev:'warn', msg:`Outlier in "${h}": value ${v.toLocaleString()} is ${((Math.abs(v-mean)/std)).toFixed(1)}× std dev from mean (${mean.toFixed(1)})`, loc:`R${ri+2}C${ci+1}`});
+      }
+    });
+  });
+
+  // 4. Number stored as text
+  uploadedHeaders.forEach((h, ci) => {
+    const numRows = uploadedRows.filter(r => !isNaN(parseFloat(r[ci]))).length;
+    const textRows = uploadedRows.filter(r => typeof r[ci]==='string' && r[ci].trim() !== '' && isNaN(parseFloat(r[ci]))).length;
+    if (numRows > 0 && textRows > 0 && textRows < numRows) {
+      formatCount++;
+      issues.push({sev:'warn', msg:`Mixed types in column "${h}": ${numRows} numbers and ${textRows} text values — may cause sort/calculation errors`, loc:`Col ${ci+1}`});
+    }
+  });
+
+  // 5. Empty headers
+  uploadedHeaders.forEach((h, ci) => {
+    if (!h || h.trim() === '') issues.push({sev:'err', msg:`Column ${ci+1} has no header name`, loc:`Col ${ci+1}`});
+  });
+
+  // 6. All-same-value columns
+  uploadedHeaders.forEach((h, ci) => {
+    const vals = [...new Set(uploadedRows.map(r=>String(r[ci]||'')).filter(Boolean))];
+    if (vals.length === 1 && uploadedRows.length > 3) {
+      issues.push({sev:'info', msg:`Column "${h}" has the same value "${vals[0]}" in all rows — may be a constant or error`, loc:`Col ${ci+1}`});
+    }
+  });
+
+  // Summary cards
+  const totalIssues = issues.length;
+  cards.style.display = 'grid';
+  cards.innerHTML = [
+    {val: missingCount, lbl:'Missing values', cls: missingCount>0?'warn':'ok'},
+    {val: dupCount, lbl:'Duplicate rows', cls: dupCount>0?'warn':'ok'},
+    {val: outlierCount, lbl:'Outliers', cls: outlierCount>0?'info':'ok'},
+    {val: formatCount, lbl:'Format issues', cls: formatCount>0?'warn':'ok'},
+  ].map(c => `<div class="audit-card ${c.cls}"><div class="audit-card-val">${c.val}</div><div class="audit-card-lbl">${c.lbl}</div></div>`).join('');
+
+  if (!issues.length) {
+    issueList.innerHTML = '<div style="padding:16px;text-align:center;color:var(--ink);font-weight:600;font-size:14px">✓ No issues found — your data looks clean!</div>';
+    status.textContent = `Scan complete — ${uploadedRows.length} rows checked, no issues found ✓`;
+  } else {
+    issueList.innerHTML = issues.map(issue => `
+      <div class="audit-issue">
+        <span class="audit-sev ${issue.sev === 'err' ? 'err' : issue.sev === 'warn' ? 'warn' : 'info'}">${issue.sev === 'err' ? 'ERROR' : issue.sev === 'warn' ? 'WARN' : 'INFO'}</span>
+        <div><div class="audit-msg">${escHtml(issue.msg)}</div><div class="audit-loc">${escHtml(issue.loc)}</div></div>
+      </div>`).join('');
+    status.textContent = `Scan complete — ${totalIssues} issue${totalIssues!==1?'s':''} found in ${uploadedRows.length} rows`;
+  }
+  logAction(`Data audit: ${totalIssues} issues found (${missingCount} missing, ${dupCount} dups, ${outlierCount} outliers)`, 'ai');
+  showToast(`Audit complete — ${totalIssues} issue${totalIssues!==1?'s':''} found`);
+}
+
+// ═══════════════════════════════════════════
+// FINANCIAL MODEL BUILDER
+// ═══════════════════════════════════════════
+const FIN_MODELS = {
+  budget: {
+    name:'Monthly Budget 2024-25',
+    sheets:{
+      'Budget':[ ['Category','Type','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Total'],
+        ['Salary','Income',50000,50000,50000,55000,55000,55000,55000,55000,60000,60000,60000,60000,'=SUM(C2:N2)'],
+        ['Freelance','Income',5000,8000,3000,6000,4000,9000,5000,7000,4000,6000,8000,5000,'=SUM(C3:N3)'],
+        ['Total Income','','=SUM(C2:C3)','=SUM(D2:D3)','=SUM(E2:E3)','=SUM(F2:F3)','=SUM(G2:G3)','=SUM(H2:H3)','=SUM(I2:I3)','=SUM(J2:J3)','=SUM(K2:K3)','=SUM(L2:L3)','=SUM(M2:M3)','=SUM(N2:N3)','=SUM(O2:O3)'],
+        ['','','','','','','','','','','','','','',''],
+        ['Rent','Expense',15000,15000,15000,15000,15000,15000,15000,15000,15000,15000,15000,15000,'=SUM(C6:N6)'],
+        ['Groceries','Expense',6000,5500,6200,5800,6100,5900,6300,6000,5700,6200,5800,6100,'=SUM(C7:N7)'],
+        ['Transport','Expense',3000,2800,3100,3000,2900,3200,3000,2800,3100,3000,2900,3100,'=SUM(C8:N8)'],
+        ['Utilities','Expense',2500,2200,2800,2500,2300,2600,2700,2400,2500,2600,2300,2700,'=SUM(C9:N9)'],
+        ['Entertainment','Expense',2000,1500,2200,1800,1600,2100,1900,1700,2000,1800,1600,2000,'=SUM(C10:N10)'],
+        ['Savings','Expense',10000,10000,10000,10000,10000,10000,10000,10000,10000,10000,10000,10000,'=SUM(C11:N11)'],
+        ['Total Expense','','=SUM(C6:C11)','=SUM(D6:D11)','=SUM(E6:E11)','=SUM(F6:F11)','=SUM(G6:G11)','=SUM(H6:H11)','=SUM(I6:I11)','=SUM(J6:J11)','=SUM(K6:K11)','=SUM(L6:L11)','=SUM(M6:M11)','=SUM(N6:N11)','=SUM(O6:O11)'],
+        ['','','','','','','','','','','','','','',''],
+        ['NET SAVINGS','','=C4-C12','=D4-D12','=E4-E12','=F4-F12','=G4-G12','=H4-H12','=I4-I12','=J4-J12','=K4-K12','=L4-L12','=M4-M12','=N4-N12','=SUM(C14:N14)'],
+      ]
+    }
+  },
+  gst_invoice: {
+    name:'GST Invoice Template',
+    sheets:{
+      'Invoice':[
+        ['GST INVOICE','','','','','',''],
+        ['','','','','','',''],
+        ['Seller Name:','YOUR COMPANY NAME','','','Invoice No:','INV-001'],
+        ['GSTIN:','27AAAAA0000A1Z5','','','Invoice Date:',new Date().toLocaleDateString('en-IN')],
+        ['Address:','123, Business District','','','Due Date:',''],
+        ['','Mumbai, Maharashtra 400001','','','',''],
+        ['','','','','','',''],
+        ['Bill To:','','','','','',''],
+        ['Name:','Customer Name','','','',''],
+        ['GSTIN:','CUSTOMER GSTIN','','','',''],
+        ['Address:','Customer Address','','','',''],
+        ['','','','','','',''],
+        ['#','Description','HSN/SAC','Qty','Rate','Amount'],
+        [1,'Product/Service Name','1234',1,10000,'=D14*E14'],
+        [2,'Product/Service Name','1234',2,5000,'=D15*E15'],
+        ['','','','','Subtotal','=SUM(F14:F15)'],
+        ['','','','','CGST (9%)','=F16*0.09'],
+        ['','','','','SGST (9%)','=F16*0.09'],
+        ['','','','','IGST (18%)','=0'],
+        ['','','','','',''],
+        ['','','','','TOTAL (₹)','=F16+F17+F18'],
+        ['','','','','',''],
+        ['Terms: Payment due within 30 days','','','','',''],
+      ]
+    }
+  },
+  payroll: {
+    name:'Payroll Sheet',
+    sheets:{
+      'Payroll':[
+        ['Employee Name','Designation','Basic Salary','HRA (40%)','DA (10%)','TA','Gross Salary','PF (12%)','ESI (0.75%)','TDS','Total Deductions','Net Pay'],
+        ['Rahul Kumar','Manager',45000,'=C2*0.4','=C2*0.1',1500,'=C2+D2+E2+F2','=C2*0.12','=G2*0.0075',2000,'=H2+I2+J2','=G2-K2'],
+        ['Priya Sharma','Developer',40000,'=C3*0.4','=C3*0.1',1500,'=C3+D3+E3+F3','=C3*0.12','=G3*0.0075',1500,'=H3+I3+J3','=G3-K3'],
+        ['Amit Singh','Designer',35000,'=C4*0.4','=C4*0.1',1500,'=C4+D4+E4+F4','=C4*0.12','=G4*0.0075',1000,'=H4+I4+J4','=G4-K4'],
+        ['Sneha Patel','Analyst',38000,'=C5*0.4','=C5*0.1',1500,'=C5+D5+E5+F5','=C5*0.12','=G5*0.0075',1200,'=H5+I5+J5','=G5-K5'],
+        ['TOTAL','','=SUM(C2:C5)','=SUM(D2:D5)','=SUM(E2:E5)','=SUM(F2:F5)','=SUM(G2:G5)','=SUM(H2:H5)','=SUM(I2:I5)','=SUM(J2:J5)','=SUM(K2:K5)','=SUM(L2:L5)'],
+      ]
+    }
+  },
+  pnl: {
+    name:'P&L Statement',
+    sheets:{
+      'P&L':[
+        ['P&L STATEMENT','FY 2024-25','',''],
+        ['','Q1','Q2','Full Year'],
+        ['REVENUE','','',''],
+        ['Product Sales',1200000,1450000,'=B4+C4'],
+        ['Services',300000,380000,'=B5+C5'],
+        ['Other Income',50000,60000,'=B6+C6'],
+        ['Total Revenue','=SUM(B4:B6)','=SUM(C4:C6)','=SUM(D4:D6)'],
+        ['','','',''],
+        ['COST OF GOODS SOLD','','',''],
+        ['Raw Materials',400000,480000,'=B10+C10'],
+        ['Direct Labour',200000,240000,'=B11+C11'],
+        ['Manufacturing OH',100000,120000,'=B12+C12'],
+        ['Total COGS','=SUM(B10:B12)','=SUM(C10:C12)','=SUM(D10:D12)'],
+        ['','','',''],
+        ['GROSS PROFIT','=B7-B13','=C7-C13','=D7-D13'],
+        ['Gross Margin %','=B15/B7','=C15/C7','=D15/D7'],
+        ['','','',''],
+        ['OPERATING EXPENSES','','',''],
+        ['Salaries & Benefits',250000,280000,'=B19+C19'],
+        ['Marketing',80000,100000,'=B20+C20'],
+        ['Rent & Utilities',60000,60000,'=B21+C21'],
+        ['G&A',40000,45000,'=B22+C22'],
+        ['Total OpEx','=SUM(B19:B22)','=SUM(C19:C22)','=SUM(D19:D22)'],
+        ['','','',''],
+        ['EBITDA','=B15-B23','=C15-C23','=D15-D23'],
+        ['EBITDA Margin %','=B25/B7','=C25/C7','=D25/D7'],
+        ['Depreciation',30000,30000,'=B27+C27'],
+        ['EBIT','=B25-B27','=C25-C27','=D25-D27'],
+        ['Interest',20000,20000,'=B29+C29'],
+        ['PBT','=B28-B29','=C28-C29','=D28-D29'],
+        ['Tax (25%)','=B30*0.25','=C30*0.25','=D30*0.25'],
+        ['NET PROFIT','=B30-B31','=C30-C31','=D30-D31'],
+        ['Net Margin %','=B32/B7','=C32/C7','=D32/D7'],
+      ]
+    }
+  },
+  inventory: {
+    name:'Inventory Tracker',
+    sheets:{
+      'Inventory':[
+        ['Item Code','Item Name','Category','Unit','Opening Stock','Received','Issued','Closing Stock','Reorder Level','Status','Unit Cost (₹)','Total Value (₹)'],
+        ['ITM001','Widget A','Electronics','Pcs',100,50,80,'=E2+F2-G2',30,'=IF(H2<=I2,"REORDER NOW","OK")',250,'=H2*K2'],
+        ['ITM002','Gadget B','Electronics','Pcs',200,0,60,'=E3+F3-G3',50,'=IF(H3<=I3,"REORDER NOW","OK")',180,'=H3*K3'],
+        ['ITM003','Component C','Mechanical','Kg',500,200,350,'=E4+F4-G4',100,'=IF(H4<=I4,"REORDER NOW","OK")',45,'=H4*K4'],
+        ['ITM004','Part D','Mechanical','Pcs',80,100,120,'=E5+F5-G5',40,'=IF(H5<=I5,"REORDER NOW","OK")',320,'=H5*K5'],
+        ['','','','','','','','','','TOTAL INVENTORY VALUE','','=SUM(L2:L5)'],
+      ]
+    }
+  },
+  cashflow: {
+    name:'3-Year Cash Flow',
+    sheets:{
+      'Cash Flow':[
+        ['CASH FLOW STATEMENT','Year 1','Year 2','Year 3'],
+        ['OPERATING ACTIVITIES','','',''],
+        ['Net Profit',800000,1200000,1800000],
+        ['Add: Depreciation',150000,150000,150000],
+        ['Add/Less: Working Capital Changes',-200000,-100000,50000],
+        ['Net Cash from Operations','=SUM(B3:B5)','=SUM(C3:C5)','=SUM(D3:D5)'],
+        ['','','',''],
+        ['INVESTING ACTIVITIES','','',''],
+        ['Purchase of Fixed Assets',-1000000,-500000,-300000],
+        ['Sale of Assets',0,100000,0],
+        ['Net Cash from Investing','=SUM(B9:B10)','=SUM(C9:C10)','=SUM(D9:D10)'],
+        ['','','',''],
+        ['FINANCING ACTIVITIES','','',''],
+        ['Loan Received',2000000,0,0],
+        ['Loan Repaid',0,-400000,-400000],
+        ['Dividend Paid',0,-200000,-300000],
+        ['Net Cash from Financing','=SUM(B14:B16)','=SUM(C14:C16)','=SUM(D14:D16)'],
+        ['','','',''],
+        ['NET CHANGE IN CASH','=B6+B11+B17','=C6+C11+C17','=D6+D11+D17'],
+        ['Opening Cash Balance',500000,'=B19+B18','=C19+C18'],
+        ['CLOSING CASH BALANCE','=B19+B18','=C19+C18','=D19+D18'],
+      ]
+    }
+  },
+  saas: {
+    name:'SaaS Metrics Dashboard',
+    sheets:{
+      'SaaS Metrics':[
+        ['METRIC','Jan','Feb','Mar','Apr','May','Jun'],
+        ['Total Customers',100,118,132,149,163,180],
+        ['New Customers',20,22,18,22,18,22],
+        ['Churned Customers',2,4,4,5,4,5],
+        ['MRR (₹)',500000,590000,660000,745000,815000,900000],
+        ['ARR (₹)','=B5*12','=C5*12','=D5*12','=E5*12','=F5*12','=G5*12'],
+        ['Churn Rate %','=B4/B2','=C4/C2','=D4/D2','=E4/E2','=F4/F2','=G4/G2'],
+        ['MoM Growth %','',  '=(C5-B5)/B5','=(D5-C5)/C5','=(E5-D5)/D5','=(F5-E5)/E5','=(G5-F5)/F5'],
+        ['ARPU (₹)','=B5/B2','=C5/C2','=D5/D2','=E5/E2','=F5/F2','=G5/G2'],
+        ['LTV (₹ at 24mo avg)','=B9*24','=C9*24','=D9*24','=E9*24','=F9*24','=G9*24'],
+        ['CAC (₹)',8000,7500,8200,7800,8100,7600],
+        ['LTV:CAC Ratio','=B10/B11','=C10/C11','=D10/D11','=E10/E11','=F10/F11','=G10/G11'],
+        ['NRR %',108,110,107,112,109,111],
+      ]
+    }
+  },
+  scenario: {
+    name:'Scenario Analysis Model',
+    sheets:{
+      'Scenarios':[
+        ['SCENARIO ANALYSIS MODEL','','',''],
+        ['Assumption','Bear Case','Base Case','Bull Case'],
+        ['Revenue Growth %',5,15,30],
+        ['Gross Margin %',40,50,60],
+        ['OpEx Growth %',20,15,10],
+        ['','','',''],
+        ['Base Revenue (₹)',5000000,5000000,5000000],
+        ['Year 1 Revenue','=G7*(1+B3)','=C7*(1+C3)','=D7*(1+D3)'],
+        ['Year 2 Revenue','=B8*(1+B3)','=C8*(1+C3)','=D8*(1+D3)'],
+        ['Year 3 Revenue','=B9*(1+B3)','=C9*(1+C3)','=D9*(1+D3)'],
+        ['','','',''],
+        ['Year 1 Gross Profit','=B8*B4','=C8*C4','=D8*D4'],
+        ['Year 2 Gross Profit','=B9*B4','=C9*C4','=D9*D4'],
+        ['Year 3 Gross Profit','=B10*B4','=C10*C4','=D10*D4'],
+        ['','','',''],
+        ['Base OpEx (₹)',2000000,2000000,2000000],
+        ['Year 1 OpEx','=G16*(1+B5)','=C16*(1+C5)','=D16*(1+D5)'],
+        ['Year 2 OpEx','=B17*(1+B5)','=C17*(1+C5)','=D17*(1+D5)'],
+        ['Year 3 OpEx','=B18*(1+B5)','=C18*(1+C5)','=D18*(1+D5)'],
+        ['','','',''],
+        ['Year 3 Net Profit','=B14-B19','=C14-C19','=D14-D19'],
+        ['3-Year Revenue Total','=B8+B9+B10','=C8+C9+C10','=D8+D9+D10'],
+      ]
+    }
+  }
+};
+
+async function buildFinModel(type) {
+  const status = document.getElementById('finModelStatus');
+  const model = FIN_MODELS[type];
+  if (!model) {
+    // Use AI for custom model
+    status.style.display = 'block';
+    status.textContent = '⏳ Building with AI…';
+    try {
+      const reply = await callGemini(`Build a complete professional ${type} Excel spreadsheet model. Return ONLY valid JSON:
+{"filename":"${type}.xlsx","sheets":{"Sheet1":[["Col1","Col2"],["r1","r2"]]}}`);
+      const match = reply.match(/\{[\s\S]*"sheets"[\s\S]*\}/);
+      if (match) {
+        const spec = JSON.parse(match[0]);
+        const url = buildWorkblob(spec);
+        const a = document.createElement('a');
+        a.href = url; a.download = spec.filename || type+'.xlsx'; a.click();
+        status.textContent = '✓ Downloaded!';
+        logAction('Financial model built: ' + type, 'ai');
+      }
+    } catch(e) { status.textContent = 'Error: ' + e.message; }
+    return;
+  }
+  status.style.display = 'block';
+  status.textContent = '⏳ Building…';
+  const wb = XLSX.utils.book_new();
+  Object.entries(model.sheets).forEach(([sheetName, rows]) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    // Add formulas
+    Object.keys(ws).filter(k=>k[0]!=='!').forEach(addr => {
+      const cell = ws[addr];
+      if (cell && cell.t==='s' && typeof cell.v==='string' && cell.v.startsWith('=')) {
+        cell.f = cell.v.substring(1); delete cell.v; delete cell.t;
+      }
+    });
+    // Auto-width
+    ws['!cols'] = (rows[0]||[]).map((_,ci) => {
+      let max = 10;
+      rows.forEach(r => { const l = String(r[ci]||'').length; if(l>max) max=l; });
+      return { wch: Math.min(max+2, 35) };
+    });
+    XLSX.utils.book_append_sheet(wb, ws, sheetName.substring(0,31));
+  });
+  const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+  a.download = model.name.replace(/[^a-zA-Z0-9 ]/g,'_') + '.xlsx';
+  a.click();
+  status.textContent = '✓ ' + model.name + ' downloaded!';
+  logAction('Template downloaded: ' + model.name, 'export');
+  showToast(model.name + ' downloaded ✓');
+  setTimeout(() => { status.style.display='none'; }, 3000);
+}
+
+// ═══════════════════════════════════════════
+// TEMPLATE LIBRARY (instant, no AI)
+// ═══════════════════════════════════════════
+const TEMPLATES = {
+  gst_invoice: () => buildFinModel('gst_invoice'),
+  attendance: () => {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const days = Array.from({length:31},(_,i)=>i+1);
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['ATTENDANCE REGISTER - ' + new Date().getFullYear()],
+      [''],
+      ['S.No','Employee Name','Designation', ...days.map(d=>'D'+d),'Present','Absent','Leave'],
+      [1,'Employee 1','Staff',...Array(31).fill('P'),'=COUNTIF(D4:AH4,"P")','=COUNTIF(D4:AH4,"A")','=COUNTIF(D4:AH4,"L")'],
+      [2,'Employee 2','Staff',...Array(31).fill('P'),'=COUNTIF(D5:AH5,"P")','=COUNTIF(D5:AH5,"A")','=COUNTIF(D5:AH5,"L")'],
+      [3,'Employee 3','Staff',...Array(31).fill('P'),'=COUNTIF(D6:AH6,"P")','=COUNTIF(D6:AH6,"A")','=COUNTIF(D6:AH6,"L")'],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Attendance_Register.xlsx'; a.click();
+    showToast('Attendance Register downloaded ✓');
+    logAction('Template: Attendance Register', 'export');
+  },
+  salary_slip: () => buildFinModel('payroll'),
+  student_marks: () => {
+    const subjects = ['English','Hindi','Maths','Science','Social Science','Computer'];
+    const wb = XLSX.utils.book_new();
+    const headers = ['Roll No','Student Name',...subjects,'Total','Percentage','Grade','Rank'];
+    const rows = [headers];
+    for(let i=1;i<=20;i++) {
+      const scores = subjects.map(()=>Math.floor(Math.random()*41+60));
+      const total = `=SUM(C${i+1}:H${i+1})`;
+      const pct = `=I${i+1}/${subjects.length*100}`;
+      const grade = `=IF(J${i+1}>=0.9,"A+",IF(J${i+1}>=0.8,"A",IF(J${i+1}>=0.7,"B",IF(J${i+1}>=0.6,"C","D"))))`;
+      rows.push([i,`Student ${i}`,...scores,total,pct,grade,'']);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Student_Marks_Sheet.xlsx'; a.click();
+    showToast('Marks Sheet downloaded ✓');
+    logAction('Template: Student Marks Sheet', 'export');
+  },
+  expense_tracker: () => {
+    const cats = ['Food & Groceries','Rent','Transport','Utilities','Entertainment','Health','Shopping','Education','Savings','Other'];
+    const wb = XLSX.utils.book_new();
+    const rows = [['Date','Description','Category','Amount (₹)','Payment Mode','Notes']];
+    for(let i=1;i<=30;i++) {
+      rows.push([`${i}/01/2025`,'','',0,'Cash/UPI/Card','']);
+    }
+    rows.push(['','','TOTAL','=SUM(D2:D31)','','']);
+    rows.push(['']);
+    rows.push(['CATEGORY SUMMARY','Amount']);
+    cats.forEach(c => rows.push([c,`=SUMIF(C2:C31,"${c}",D2:D31)`]));
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Expense_Tracker.xlsx'; a.click();
+    showToast('Expense Tracker downloaded ✓');
+    logAction('Template: Expense Tracker', 'export');
+  },
+  stock_portfolio: () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['STOCK PORTFOLIO TRACKER','','','','','','','',''],
+      ['Symbol','Company Name','Exchange','Qty','Buy Price (₹)','Current Price (₹)','Invested (₹)','Current Value (₹)','P&L (₹)','P&L %','Sector'],
+      ['RELIANCE','Reliance Industries','NSE',10,2800,2950,'=D3*E3','=D3*F3','=H3-G3','=I3/G3','Energy'],
+      ['TCS','Tata Consultancy','NSE',5,3900,4100,'=D4*E4','=D4*F4','=H4-G4','=I4/G4','IT'],
+      ['HDFCBANK','HDFC Bank','NSE',20,1600,1680,'=D5*E5','=D5*F5','=H5-G5','=I5/G5','Banking'],
+      ['INFY','Infosys','NSE',15,1800,1920,'=D6*E6','=D6*F6','=H6-G6','=I6/G6','IT'],
+      ['TOTAL','','','','','','=SUM(G3:G6)','=SUM(H3:H6)','=SUM(I3:I6)','=I7/G7',''],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Portfolio');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Stock_Portfolio.xlsx'; a.click();
+    showToast('Stock Portfolio downloaded ✓');
+    logAction('Template: Stock Portfolio', 'export');
+  },
+  project_tracker: () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['PROJECT TRACKER','','','','','','',''],
+      ['Task ID','Task Name','Assigned To','Start Date','Due Date','Status','Priority','% Complete'],
+      ['T001','Project Kickoff','Team Lead','01/01/2025','05/01/2025','Complete','High',100],
+      ['T002','Requirements Gathering','BA Team','05/01/2025','15/01/2025','In Progress','High',60],
+      ['T003','Design Phase','Design Team','15/01/2025','31/01/2025','Not Started','Medium',0],
+      ['T004','Development','Dev Team','01/02/2025','28/02/2025','Not Started','High',0],
+      ['T005','Testing','QA Team','01/03/2025','15/03/2025','Not Started','Medium',0],
+      ['T006','Deployment','DevOps','16/03/2025','20/03/2025','Not Started','High',0],
+      ['','','','','','','OVERALL PROGRESS','=AVERAGE(H3:H8)'],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Tasks');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Project_Tracker.xlsx'; a.click();
+    showToast('Project Tracker downloaded ✓');
+    logAction('Template: Project Tracker', 'export');
+  },
+  vendor_list: () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['VENDOR MASTER LIST','','','','','','',''],
+      ['Vendor Code','Vendor Name','GSTIN','Contact Person','Phone','Email','Payment Terms','Credit Limit (₹)','Category','City','State'],
+      ['V001','ABC Suppliers Pvt Ltd','27AAAAA0000A1Z5','Rajesh Kumar',9876543210,'rajesh@abc.com','30 Days',500000,'Raw Material','Mumbai','Maharashtra'],
+      ['V002','XYZ Trading Co','29BBBBB1111B2Z6','Priya Sharma',9123456789,'priya@xyz.com','15 Days',250000,'Packaging','Bangalore','Karnataka'],
+      ['V003','PQR Industries','07CCCCC2222C3Z7','Amit Singh',9876512345,'amit@pqr.com','45 Days',750000,'Machinery','Delhi','Delhi'],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'Vendor_Master.xlsx'; a.click();
+    showToast('Vendor Master downloaded ✓');
+    logAction('Template: Vendor Master', 'export');
+  },
+  loan_emi: () => {
+    const wb = XLSX.utils.book_new();
+    const rows = [
+      ['LOAN EMI CALCULATOR & AMORTIZATION TABLE','','',''],
+      [''],
+      ['Loan Amount (₹)','','500000',''],
+      ['Annual Interest Rate (%)','','8.5',''],
+      ['Loan Tenure (Years)','','5',''],
+      ['Monthly EMI (₹)','','=PMT(C4/12/100,C5*12,-C3)',''],
+      ['Total Amount Payable (₹)','','=C6*C5*12',''],
+      ['Total Interest (₹)','','=C7-C3',''],
+      [''],
+      ['AMORTIZATION SCHEDULE','','',''],
+      ['Month','Opening Balance','EMI','Principal','Interest','Closing Balance'],
+    ];
+    for(let m=1;m<=60;m++) {
+      const r = 10 + m + 1;
+      if(m===1) {
+        rows.push([m,'=$C$3','=$C$6','=D'+r+'-E'+r,'=B'+r+'*$C$4/12/100','=B'+r+'-D'+r]);
+      } else {
+        rows.push([m,'=F'+(r-1),'=$C$6','=D'+r+'-E'+r,'=B'+r+'*$C$4/12/100','=B'+r+'-D'+r]);
+      }
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'EMI Calculator');
+    const out = XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+    a.download = 'EMI_Calculator.xlsx'; a.click();
+    showToast('EMI Calculator downloaded ✓');
+    logAction('Template: EMI Calculator with Amortization', 'export');
+  },
+};
+
+function downloadTemplate(type) {
+  const status = document.getElementById('templateStatus');
+  status.style.display = 'block';
+  status.textContent = '⏳ Building template…';
+  try {
+    if (TEMPLATES[type]) {
+      TEMPLATES[type]();
+      status.textContent = '✓ Downloaded!';
+    } else {
+      status.textContent = 'Template not found';
+    }
+  } catch(e) {
+    status.textContent = 'Error: ' + e.message;
+  }
+  setTimeout(() => { status.style.display='none'; }, 3000);
+}
+
+// ═══════════════════════════════════════════
+// SENSITIVITY TABLE BUILDER
+// ═══════════════════════════════════════════
+function populateSensitivityCols() {
+  if (!uploadedHeaders.length) return;
+  const opts = uploadedHeaders.map((h,i)=>`<option value="${i}">${escHtml(h)}</option>`).join('');
+  ['sensRowCol','sensColCol','sensOutCol'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.innerHTML = opts;
+  });
+  if (document.getElementById('sensColCol')) document.getElementById('sensColCol').selectedIndex = 1;
+  if (document.getElementById('sensOutCol')) document.getElementById('sensOutCol').selectedIndex = Math.min(2, uploadedHeaders.length-1);
+}
+
+function buildSensitivity() {
+  if (!uploadedRows.length) { showToast('Upload a file first'); return; }
+  const rowColIdx = parseInt(document.getElementById('sensRowCol').value);
+  const colColIdx = parseInt(document.getElementById('sensColCol').value);
+  const outColIdx = parseInt(document.getElementById('sensOutCol').value);
+  const agg = document.getElementById('sensAgg').value;
+  const status = document.getElementById('sensStatus');
+
+  if (rowColIdx === colColIdx || rowColIdx === outColIdx) { showToast('Please select different columns'); return; }
+
+  // Get unique values for row and col variables
+  const rowVals = [...new Set(uploadedRows.map(r=>String(r[rowColIdx]||'')).filter(Boolean))].sort();
+  const colVals = [...new Set(uploadedRows.map(r=>String(r[colColIdx]||'')).filter(Boolean))].sort();
+
+  if (rowVals.length > 20 || colVals.length > 20) {
+    showToast('Too many unique values — use columns with fewer categories');
+    return;
+  }
+
+  // Build cross-tab
+  const getAgg = (nums, agg) => {
+    if(!nums.length) return '—';
+    switch(agg) {
+      case 'sum': return nums.reduce((a,b)=>a+b,0).toLocaleString();
+      case 'avg': return (nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1);
+      case 'count': return nums.length;
+      case 'max': return Math.max(...nums).toLocaleString();
+      default: return nums.length;
+    }
+  };
+
+  // Find min/max for heat mapping
+  const allNums = [];
+  const matrix = rowVals.map(rv =>
+    colVals.map(cv => {
+      const matching = uploadedRows.filter(r=>String(r[rowColIdx]||'')==rv && String(r[colColIdx]||'')==cv);
+      const nums = matching.map(r=>parseFloat(String(r[outColIdx]||''))).filter(v=>!isNaN(v));
+      allNums.push(...nums);
+      return {matching, nums};
+    })
+  );
+  const minVal = allNums.length ? Math.min(...allNums) : 0;
+  const maxVal = allNums.length ? Math.max(...allNums) : 1;
+  const range = maxVal - minVal || 1;
+
+  const getHeatClass = (nums) => {
+    if(!nums.length) return '';
+    const val = nums.reduce((a,b)=>a+b,0) / nums.length;
+    const pct = (val - minVal) / range;
+    if(pct < 0.2) return 'sens-heat-0';
+    if(pct < 0.4) return 'sens-heat-1';
+    if(pct < 0.6) return 'sens-heat-2';
+    if(pct < 0.8) return 'sens-heat-3';
+    return 'sens-heat-4';
+  };
+
+  let html = `<table class="sens-table"><thead><tr>
+    <th>${escHtml(uploadedHeaders[rowColIdx])} \ ${escHtml(uploadedHeaders[colColIdx])}</th>
+    ${colVals.map(cv=>`<th>${escHtml(cv)}</th>`).join('')}
+    <th>Total</th>
+  </tr></thead><tbody>`;
+
+  rowVals.forEach((rv, ri) => {
+    let rowTotal = 0; let rowCount = 0;
+    const cells = matrix[ri].map(({nums},ci) => {
+      const aggVal = getAgg(nums, agg);
+      const numeric = parseFloat(String(aggVal).replace(/,/g,''));
+      if(!isNaN(numeric)){rowTotal+=numeric;rowCount++;}
+      return `<td class="${getHeatClass(nums)}">${aggVal}</td>`;
+    });
+    html += `<tr><td class="row-hdr">${escHtml(rv)}</td>${cells.join('')}<td class="row-hdr">${rowCount>0?rowTotal.toLocaleString():'—'}</td></tr>`;
+  });
+
+  // Column totals row
+  const colTotals = colVals.map((_,ci) => {
+    const nums = uploadedRows.filter(r=>String(r[colColIdx]||'')==colVals[ci]).map(r=>parseFloat(String(r[outColIdx]||''))).filter(v=>!isNaN(v));
+    return getAgg(nums, agg);
+  });
+  html += `<tr><td class="row-hdr">Total</td>${colTotals.map(v=>`<td class="row-hdr">${v}</td>`).join('')}<td class="row-hdr"></td></tr>`;
+  html += '</tbody></table>';
+
+  document.getElementById('sensResult').innerHTML = html;
+  document.getElementById('sensResult').style.display = 'block';
+  document.getElementById('sensDlBtn').style.display = 'inline-block';
+  status.style.display = 'block';
+  status.textContent = `✓ ${rowVals.length}×${colVals.length} sensitivity table built (${agg} of ${uploadedHeaders[outColIdx]})`;
+  logAction(`Sensitivity table: ${uploadedHeaders[rowColIdx]} × ${uploadedHeaders[colColIdx]} → ${agg} of ${uploadedHeaders[outColIdx]}`, 'ai');
+  showToast('Sensitivity table built ✓');
+}
+
+function exportSensitivity() {
+  const table = document.querySelector('#sensResult table');
+  if (!table) return;
+  const rows = [...table.querySelectorAll('tr')].map(tr => [...tr.querySelectorAll('th,td')].map(td=>td.textContent.trim()));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, 'Sensitivity');
+  XLSX.writeFile(wb, 'sensitivity_table.xlsx', {bookType:'xlsx'});
+  logAction('Sensitivity table exported to Excel', 'export');
+  showToast('Sensitivity table exported ✓');
+}
+
+// Log AI actions — hook into existing sendMessage
+const _origHandleAiReply = handleAiReply;
+handleAiReply = function(reply, userText) {
+  _origHandleAiReply(reply, userText);
+  logAction('AI: ' + userText.substring(0,80) + (userText.length>80?'…':''), 'ai');
+};
+
+// Log file loads
+const _origHandleFile = handleFile;
+handleFile = function(file) {
+  _origHandleFile(file);
+  logAction('File loaded: ' + file.name, 'import');
+};
+
+// Log exports
+const _origDoExport = doExport;
+doExport = function(type) {
+  _origDoExport(type);
+  logAction('Export: ' + type.toUpperCase() + (uploadedFileName ? ' — ' + uploadedFileName : ''), 'export');
+};
+
+// ═══════════════════════════════════════════
+// FOOTER CLOCK
+// ═══════════════════════════════════════════
+function updateFooterClock() {
+  const el = document.getElementById('footerTime');
+  if (el) el.textContent = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+}
+setInterval(updateFooterClock, 1000);
+updateFooterClock();
+
+</script>
+</body>
+</html>
